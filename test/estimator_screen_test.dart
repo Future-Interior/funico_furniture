@@ -38,6 +38,20 @@ void main() {
     expect(package.order, 1);
   });
 
+  test('bundled package carousel data includes all packages and images', () {
+    expect(PackageConfig.allPackages.map((package) => package.id), [
+      'basic',
+      'modern',
+      'deluxe',
+      'premium',
+      'luxury',
+    ]);
+    for (final package in PackageConfig.allPackages) {
+      expect(package.imageAsset, isNotEmpty);
+      expect(package.images, isNotEmpty);
+    }
+  });
+
   test('estimate calculation uses the fetched package configuration', () {
     const package = PackageConfig(
       id: 'custom',
@@ -180,104 +194,128 @@ void main() {
     },
   );
 
-  testWidgets('Estimator screen shows selected package and estimate details', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 2.0;
-    addTearDown(() => tester.view.resetPhysicalSize());
+  testWidgets(
+    'Estimator package selection opens products without cost button',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          estimatorRepositoryProvider.overrideWithValue(
-            _TestEstimatorRepository(),
-          ),
-        ],
-        child: const MaterialApp(home: EstimatorScreen()),
-      ),
-    );
-    await _pumpEstimator(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            estimatorRepositoryProvider.overrideWithValue(
+              _TestEstimatorRepository(),
+            ),
+          ],
+          child: const MaterialApp(home: EstimatorScreen()),
+        ),
+      );
+      await _pumpEstimator(tester);
 
-    // 1. App Bar Title
-    expect(find.text('Calculate Your Interior Cost'), findsOneWidget);
+      // 1. App Bar Title
+      expect(find.text('Calculate Your Interior Cost'), findsOneWidget);
 
-    // 2. Tabs
-    expect(find.text('CALCULATE'), findsOneWidget);
-    expect(find.text('MY QUOTES'), findsOneWidget);
-    expect(find.text('PRODUCTS'), findsOneWidget);
+      // 2. Tabs
+      expect(find.text('CALCULATE'), findsOneWidget);
+      expect(find.text('MY QUOTES'), findsOneWidget);
+      expect(find.text('PRODUCTS'), findsOneWidget);
 
-    // 3. Step 1 sections
-    expect(find.text('Name of the Quote'), findsOneWidget);
-    expect(find.text('Select Configuration (1BHK - 5BHK)'), findsOneWidget);
-    expect(find.text('Select Purpose'), findsOneWidget);
-    expect(find.text('Next Step'), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
-    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
-    final quoteNameField = tester.widget<TextField>(find.byType(TextField));
-    expect(quoteNameField.decoration?.prefixIcon, isA<Icon>());
+      // 3. Step 1 sections
+      expect(find.text('Name of the Quote'), findsOneWidget);
+      expect(find.text('Select Configuration (1BHK - 5BHK)'), findsOneWidget);
+      expect(find.text('Select Purpose'), findsOneWidget);
+      expect(find.text('Next Step'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+      final quoteNameField = tester.widget<TextField>(find.byType(TextField));
+      expect(quoteNameField.decoration?.prefixIcon, isA<Icon>());
 
-    // 4. Tap Next Step -> Should navigate to Step 2: Select Package
-    final nextStepFinder = find.text('Next Step');
-    await tester.ensureVisible(nextStepFinder);
-    await tester.tap(nextStepFinder);
-    await _pumpEstimator(tester);
+      // 4. Tap Next Step -> Should navigate to Step 2: Select Package
+      final nextStepFinder = find.text('Next Step');
+      await tester.ensureVisible(nextStepFinder);
+      await tester.tap(nextStepFinder);
+      await _pumpEstimator(tester);
 
-    // 5. Verify Step 2 UI (Matching reference image)
-    expect(find.text('4. Select Package'), findsOneWidget);
-    expect(find.text('5 Packages Available'), findsOneWidget);
+      // 5. Verify Step 2 UI
+      expect(find.text('4. Select Package'), findsOneWidget);
+      expect(find.text('5 Packages Available'), findsOneWidget);
+      expect(find.text('Calculate Est. Cost'), findsNothing);
+      expect(find.text('Basic Package'), findsOneWidget);
 
-    // Verify all 5 packages are present
-    expect(find.text('Basic Package'), findsOneWidget);
-    expect(find.text('₹1,500 /sqft'), findsWidgets);
+      final packageCarousel = find.byKey(
+        const ValueKey('package-carousel-basic'),
+      );
+      expect(packageCarousel, findsOneWidget);
+      final imageArea = tester.getSize(
+        find.byKey(const ValueKey('package-image-area-basic')),
+      );
+      final detailsArea = tester.getSize(
+        find.byKey(const ValueKey('package-details-area-basic')),
+      );
+      expect(
+        imageArea.width / (imageArea.width + detailsArea.width),
+        closeTo(0.7, 0.02),
+      );
 
-    expect(find.text('Modern Package'), findsOneWidget);
-    expect(find.text('₹1,500 /sqft'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('package-carousel-indicator-basic')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('package-carousel-indicator-modern')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('select-package-basic')),
+        findsOneWidget,
+      );
+      expect(find.text('Select'), findsWidgets);
 
-    expect(find.text('Deluxe Package'), findsOneWidget);
-    expect(find.text('₹2,000 /sqft'), findsOneWidget);
+      await tester.drag(packageCarousel, const Offset(-300, 0));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.byKey(const ValueKey('package-carousel-indicator-basic')),
+        findsNothing,
+      );
 
-    expect(find.text('Premium Package'), findsOneWidget);
-    expect(find.text('₹2,500 /sqft'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('select-package-basic')));
+      await _pumpEstimator(tester);
+      final packageScreen = find.byKey(
+        const ValueKey('package-room-products-screen'),
+      );
+      expect(packageScreen, findsOneWidget);
+      for (final tooltip in ['Search', 'Notifications', 'More Options']) {
+        expect(
+          find.descendant(of: packageScreen, matching: find.byTooltip(tooltip)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(
+          of: packageScreen,
+          matching: find.byKey(const ValueKey('estimator-products-search')),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('package-room-title')))
+            .data,
+        'Basic Package',
+      );
+      for (final room in ['Hall', 'Kitchen', 'Bedroom', 'Bathroom', 'Others']) {
+        expect(find.byKey(ValueKey('package-room-$room')), findsOneWidget);
+      }
+      expect(find.textContaining('Wall Mount TV Unit'), findsWidgets);
+      expect(find.textContaining('Modular Kitchen Cabinet'), findsNothing);
 
-    expect(find.text('Luxury Package'), findsOneWidget);
-    expect(find.text('₹3,000 /sqft'), findsOneWidget);
-
-    await tester.tap(find.text('Basic Package'));
-    await _pumpEstimator(tester);
-
-    // Verify Calculate button
-    expect(find.text('Calculate Est. Cost'), findsOneWidget);
-
-    // 6. Tap Calculate Est. Cost
-    final calcCostFinder = find.text('Calculate Est. Cost');
-    await tester.tap(calcCostFinder);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(
-      find.byKey(const ValueKey('estimate-details-screen')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('estimate-selected-package-image')),
-      findsOneWidget,
-    );
-    expect(find.text('Basic Package'), findsOneWidget);
-    expect(find.text('₹1,500 /sqft'), findsOneWidget);
-    expect(find.text('Quote 1'), findsOneWidget);
-    expect(find.text('1BHK'), findsOneWidget);
-    expect(find.text('Renovate'), findsOneWidget);
-    expect(find.text('Estimated cost'), findsOneWidget);
-    expect(find.text('TOTAL ESTIMATED COST'), findsNothing);
-    expect(find.text('Estimated Room-Wise Breakdown'), findsNothing);
-    expect(find.text('Save Quote'), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('estimate-details-back')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Calculate Est. Cost'), findsOneWidget);
-  });
+      await tester.tap(find.byKey(const ValueKey('package-room-Kitchen')));
+      await _pumpEstimator(tester);
+      expect(find.textContaining('Modular Kitchen Cabinet'), findsWidgets);
+      expect(find.textContaining('Wall Mount TV Unit'), findsNothing);
+    },
+  );
 
   testWidgets('Estimator tabs navigate with a horizontal swipe', (
     tester,
@@ -520,34 +558,49 @@ void main() {
     expect(verticalScrollable.position.pixels, greaterThan(0));
     expect(find.text('Total Rate Estimate'), findsOneWidget);
 
-    final dimensionField = find.descendant(
-      of: find.byKey(
-        const ValueKey('estimator-product-dimensions-basic-tv-unit'),
-      ),
-      matching: find.byType(TextField),
+    final dimensionControl = find.byKey(
+      const ValueKey('estimator-product-dimensions-basic-tv-unit'),
     );
-    await tester.ensureVisible(dimensionField);
-    await tester.enterText(dimensionField, '9.0 ft × 5.0 ft');
+    final productCard = find.byKey(
+      const ValueKey('estimator-product-card-basic-tv-unit'),
+    );
+    final quantityControl = find.byKey(
+      const ValueKey('estimator-product-quantity-basic-tv-unit'),
+    );
+    await tester.ensureVisible(dimensionControl);
+    expect(tester.getSize(productCard).width, greaterThan(530));
+    final quantitySize = tester.getSize(quantityControl);
+    expect(quantitySize.width, greaterThan(102));
+    expect(quantitySize.height, greaterThan(38));
+
+    await tester.tap(dimensionControl);
     await _pumpEstimator(tester);
-    expect(
-      tester.widget<TextField>(dimensionField).controller!.text,
-      '9.0 ft × 5.0 ft',
+    final dimensionDialog = find.byKey(const ValueKey('dimension-edit-dialog'));
+    expect(dimensionDialog, findsOneWidget);
+    final dimensionDialogContent = find.byKey(
+      const ValueKey('dimension-edit-dialog-content'),
     );
+    expect(
+      tester.getSize(dimensionDialogContent).width,
+      lessThanOrEqualTo(320),
+    );
+    final lengthField = find.byKey(const ValueKey('dimension-length-input'));
+    final heightField = find.byKey(const ValueKey('dimension-height-input'));
+    await tester.enterText(lengthField, '9.0 ft');
+    await tester.enterText(heightField, '5.0 ft');
+    await tester.tap(find.byKey(const ValueKey('dimension-save-button')));
+    await _pumpEstimator(tester);
+    expect(find.text('9.0 ft × 5.0 ft'), findsOneWidget);
 
     final swapDimensionsButton = find.descendant(
-      of: find.byKey(
-        const ValueKey('estimator-product-dimensions-basic-tv-unit'),
-      ),
+      of: dimensionControl,
       matching: find.byTooltip('Swap dimensions'),
     );
     await tester.ensureVisible(swapDimensionsButton);
     await tester.tap(swapDimensionsButton);
     await _pumpEstimator(tester);
     expect(find.text('(H × L)'), findsWidgets);
-    expect(
-      tester.widget<TextField>(dimensionField).controller!.text,
-      '5.0 ft × 9.0 ft',
-    );
+    expect(find.text('5.0 ft × 9.0 ft'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Add to Quote').first);
     await tester.tap(find.text('Add to Quote').first);

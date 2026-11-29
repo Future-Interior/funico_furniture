@@ -72,7 +72,7 @@ class EstimatorRepository {
                   if (package.images.any(_isRemoteImage)) package.id: package,
               };
 
-              return results.map((package) {
+              final mergedPackages = results.map((package) {
                 final storagePackage = storagePackagesById[package.id];
                 if (storagePackage == null) return package;
 
@@ -92,11 +92,12 @@ class EstimatorRepository {
                 _seedPackageToFirestore(updatedPackage);
                 return updatedPackage;
               }).toList();
+              return _withAllPackages(mergedPackages);
             } catch (e) {
               debugPrint('Storage package merge failed: $e');
             }
           }
-          return results;
+          return _withAllPackages(results);
         }
       }
     } on FirebaseException catch (error) {
@@ -110,6 +111,15 @@ class EstimatorRepository {
 
     // Firestore was empty or failed — try loading directly from Firebase Storage `packages/`
     return await _fetchPackagesFromStorageDirectly();
+  }
+
+  List<PackageConfig> _withAllPackages(List<PackageConfig> loadedPackages) {
+    final packagesById = {
+      for (final package in loadedPackages) package.id: package,
+    };
+    return PackageConfig.allPackages
+        .map((fallback) => packagesById[fallback.id] ?? fallback)
+        .toList();
   }
 
   /// Dynamically inspects package folders in Firebase Storage and seeds
@@ -382,7 +392,9 @@ class EstimatorRepository {
 
       if (targetFolder == null) {
         try {
-          final root = await storage.ref().listAll().timeout(const Duration(seconds: 5));
+          final root = await storage.ref().listAll().timeout(
+            const Duration(seconds: 5),
+          );
           for (final prefix in root.prefixes) {
             if (prefix.name.toLowerCase().contains('3d')) {
               targetFolder = prefix;
@@ -396,7 +408,9 @@ class EstimatorRepository {
         return BhkConfig.allConfigs;
       }
 
-      final listResult = await targetFolder.listAll().timeout(const Duration(seconds: 8));
+      final listResult = await targetFolder.listAll().timeout(
+        const Duration(seconds: 8),
+      );
       final items = listResult.items;
 
       return await Future.wait(
@@ -412,7 +426,9 @@ class EstimatorRepository {
               final url = await matchingItem.getDownloadURL();
               return config.copyWith(imageAsset: url);
             } catch (e) {
-              debugPrint('Failed to get download URL for BHK ${config.bhk}: $e');
+              debugPrint(
+                'Failed to get download URL for BHK ${config.bhk}: $e',
+              );
             }
           }
           return config;
