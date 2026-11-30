@@ -34,8 +34,9 @@ class CartCodeSelector extends ConsumerWidget {
     );
     if (name == null || !context.mounted) return;
     try {
-      ref.read(cartViewModelProvider.notifier).createCode(name);
+      await ref.read(cartViewModelProvider.notifier).createCode(name);
     } on ArgumentError catch (error) {
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message?.toString() ?? 'Invalid code.')),
       );
@@ -47,11 +48,11 @@ class CartCodeSelector extends ConsumerWidget {
     final cartState = ref.watch(cartViewModelProvider);
     return PopupMenuButton<String>(
       tooltip: 'My Code',
-      onSelected: (value) {
+      onSelected: (value) async {
         if (value == _createCodeAction) {
-          _createCode(context, ref);
+          await _createCode(context, ref);
         } else {
-          ref.read(cartViewModelProvider.notifier).selectCode(value);
+          await ref.read(cartViewModelProvider.notifier).selectCode(value);
         }
       },
       itemBuilder: (context) => [

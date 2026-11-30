@@ -1,10 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:funica/features/cart/viewmodels/cart_viewmodel.dart';
 import 'package:funica/features/home/views/home_screen.dart';
+import 'package:funica/features/home/views/main_shell_screen.dart';
 import 'package:funica/features/help/views/help_center_screen.dart';
+import 'package:funica/shared/models/product.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Cart navigation tab shows the number of items in the cart', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: MainShellScreen(
+            currentLocation: '/estimator',
+            child: SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('cart-count-badge')), findsNothing);
+    for (var count = 1; count <= 3; count++) {
+      await container
+          .read(cartViewModelProvider.notifier)
+          .addToCart(
+            Product(
+              id: 'badge-product-$count',
+              name: 'Badge Product $count',
+              category: 'Furniture',
+              price: 1800,
+              image: '',
+            ),
+          );
+      await tester.pump();
+
+      expect(find.text('$count'), findsOneWidget);
+    }
+  });
+
   testWidgets(
     'HomeScreen renders with top bar and hero banner above special offers',
     (tester) async {

@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/utils/formatters.dart';
+import '../../../shared/models/cart_item.dart';
 import '../../cart/viewmodels/cart_viewmodel.dart';
 import '../viewmodels/checkout_viewmodel.dart';
 import 'order_success_sheet.dart';
 
 class CheckoutEnterPinScreen extends ConsumerStatefulWidget {
-  const CheckoutEnterPinScreen({super.key});
+  const CheckoutEnterPinScreen({super.key, this.checkoutItems});
+
+  final List<CartItem>? checkoutItems;
 
   @override
   ConsumerState<CheckoutEnterPinScreen> createState() =>
@@ -41,8 +44,11 @@ class _CheckoutEnterPinScreenState
     HapticFeedback.mediumImpact();
 
     final cartState = ref.read(cartViewModelProvider);
-    final items = cartState.selectedCodeItems;
-    final subtotal = cartState.subtotal;
+    final items = widget.checkoutItems ?? cartState.selectedCodeItems;
+    final subtotal = items.fold<double>(
+      0,
+      (sum, item) => sum + item.totalPrice,
+    );
 
     try {
       final order = await ref
@@ -74,9 +80,15 @@ class _CheckoutEnterPinScreenState
   Widget build(BuildContext context) {
     final checkoutState = ref.watch(checkoutViewModelProvider);
     final cartState = ref.watch(cartViewModelProvider);
-    final total = cartState.subtotal +
+    final items = widget.checkoutItems ?? cartState.selectedCodeItems;
+    final subtotal = items.fold<double>(
+      0,
+      (sum, item) => sum + item.totalPrice,
+    );
+    final total =
+        subtotal +
         checkoutState.selectedShippingOption.price -
-        (cartState.subtotal * checkoutState.promoDiscountRate);
+        (subtotal * checkoutState.promoDiscountRate);
 
     return Scaffold(
       backgroundColor: Colors.white,

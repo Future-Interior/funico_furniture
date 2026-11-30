@@ -1,9 +1,34 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funica/features/product/views/product_detail_screen.dart';
 import 'package:funica/shared/models/product.dart';
 
 void main() {
+  testWidgets('Firebase product images use the disk-cached image loader', (
+    tester,
+  ) async {
+    final product = Product(
+      id: 'remote-product',
+      name: 'Remote product',
+      category: 'Furniture',
+      price: 1800,
+      image: 'https://firebasestorage.googleapis.com/v0/b/example/image.jpg',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: ProductDetailScreen(product: product)),
+    );
+
+    final cachedImage = tester.widget<CachedNetworkImage>(
+      find.byType(CachedNetworkImage).first,
+    );
+    expect(cachedImage.imageUrl, product.image);
+    expect(cachedImage.memCacheWidth, 1200);
+    expect(cachedImage.fadeInDuration, Duration.zero);
+    expect(cachedImage.placeholder, isNotNull);
+  });
+
   testWidgets('selecting a color updates the selected swatch', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

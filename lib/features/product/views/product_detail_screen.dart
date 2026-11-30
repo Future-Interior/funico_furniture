@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -93,7 +94,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     return '$rating ($formattedReviews reviews)';
   }
 
-  void _handleAddToCart(BuildContext context) {
+  Future<void> _handleAddToCart(BuildContext context) async {
     final colorsList = _colors;
     final selectedColor =
         colorsList.isNotEmpty && _selectedColorIndex < colorsList.length
@@ -101,17 +102,24 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         : null;
 
     try {
-      ProviderScope.containerOf(context, listen: false)
+      await ProviderScope.containerOf(context, listen: false)
           .read(cartViewModelProvider.notifier)
           .addToCart(
             widget.product,
             quantity: _quantity,
             selectedColor: selectedColor,
           );
-    } catch (_) {
-      // Graceful fallback when ProviderScope is absent in widget tests
+    } catch (error, stackTrace) {
+      debugPrint('Failed to add product to cart: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save this item to your cart.')),
+      );
+      return;
     }
 
+    if (!context.mounted) return;
     try {
       context.push(AppRoutes.cart);
     } catch (_) {
@@ -573,10 +581,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       child: Icon(Icons.chair_outlined, size: 72, color: AppColors.textHint),
     );
     if (image.startsWith('http')) {
-      return Image.network(
-        image,
+      return CachedNetworkImage(
+        imageUrl: image,
         fit: fit,
-        errorBuilder: (_, _, _) => fallback,
+        fadeInDuration: Duration.zero,
+        memCacheWidth: 1200,
+        placeholder: (_, _) => fallback,
+        errorWidget: (_, _, _) => fallback,
       );
     }
     return Image.asset(image, fit: fit, errorBuilder: (_, _, _) => fallback);

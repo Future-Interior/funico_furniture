@@ -441,8 +441,7 @@ class PackageConfig {
         '${_storageBase}packages%2Fluxury%2FStudy%20Table%2F3BHK.jpg?alt=media',
         AppAssets.pkgLuxury,
       ],
-      description:
-          'Ultra-luxurious veneer, Italian marble, and motorized modular elements.',
+      description: 'Ultra-luxurious veneer, Italian marble, and motorized modular elements.',
     ),
   ];
 }
@@ -479,6 +478,36 @@ class EstimatorQuote {
     required this.roomBreakdown,
     this.itemsSummaryText,
   });
+
+  EstimatorQuote copyWith({
+    String? id,
+    String? quoteName,
+    String? bhk,
+    String? purpose,
+    String? packageTitle,
+    double? ratePerSqFt,
+    int? approxAreaSqFt,
+    double? estimatedCostMin,
+    double? estimatedCostMax,
+    DateTime? createdAt,
+    Map<String, double>? roomBreakdown,
+    String? itemsSummaryText,
+  }) {
+    return EstimatorQuote(
+      id: id ?? this.id,
+      quoteName: quoteName ?? this.quoteName,
+      bhk: bhk ?? this.bhk,
+      purpose: purpose ?? this.purpose,
+      packageTitle: packageTitle ?? this.packageTitle,
+      ratePerSqFt: ratePerSqFt ?? this.ratePerSqFt,
+      approxAreaSqFt: approxAreaSqFt ?? this.approxAreaSqFt,
+      estimatedCostMin: estimatedCostMin ?? this.estimatedCostMin,
+      estimatedCostMax: estimatedCostMax ?? this.estimatedCostMax,
+      createdAt: createdAt ?? this.createdAt,
+      roomBreakdown: roomBreakdown ?? this.roomBreakdown,
+      itemsSummaryText: itemsSummaryText ?? this.itemsSummaryText,
+    );
+  }
 
   bool get isProductQuote =>
       id == productQuoteId || id.startsWith(productQuoteIdPrefix);
@@ -569,4 +598,52 @@ class EstimatorQuote {
         ? key.substring(packageSeparator + ' - '.length)
         : key;
   }
+}
+
+@immutable
+class EstimatorQuoteTarget {
+  const EstimatorQuoteTarget({required this.id, required this.name});
+
+  final String id;
+  final String name;
+}
+
+List<EstimatorQuoteTarget> estimatorQuoteTargets(
+  List<EstimatorQuote> savedQuotes,
+) {
+  const defaultQuoteNames = ['Quote 1', 'Quote 2', 'Quote 3'];
+  final targets = <EstimatorQuoteTarget>[];
+
+  for (var index = 0; index < defaultQuoteNames.length; index++) {
+    final name = defaultQuoteNames[index];
+    EstimatorQuote? existingQuote;
+    for (final quote in savedQuotes) {
+      if (quote.quoteName.trim().toLowerCase() == name.toLowerCase()) {
+        existingQuote = quote;
+        break;
+      }
+    }
+    targets.add(
+      EstimatorQuoteTarget(
+        id:
+            existingQuote?.id ??
+            '${EstimatorQuote.productQuoteIdPrefix}default_quote_${index + 1}',
+        name: name,
+      ),
+    );
+  }
+
+  for (final quote in savedQuotes) {
+    if (targets.any(
+      (target) =>
+          target.id == quote.id ||
+          target.name.trim().toLowerCase() ==
+              quote.quoteName.trim().toLowerCase(),
+    )) {
+      continue;
+    }
+    targets.add(EstimatorQuoteTarget(id: quote.id, name: quote.quoteName));
+  }
+
+  return targets;
 }

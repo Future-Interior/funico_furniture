@@ -93,7 +93,20 @@ class CartScreen extends ConsumerWidget {
           const SizedBox(width: 4),
         ],
       ),
-      body: items.isEmpty
+      body: cartState.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : cartState.error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  cartState.error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFFB91C1C)),
+                ),
+              ),
+            )
+          : items.isEmpty
           ? _buildEmptyState(context)
           : SafeArea(
               child: Center(
@@ -149,14 +162,16 @@ class CartScreen extends ConsumerWidget {
                       for (final item in items) ...[
                         _CartItemCard(
                           item: item,
-                          onIncrement: () {
-                            ref
+                          onBuyNow: () =>
+                              context.push(AppRoutes.checkout, extra: [item]),
+                          onIncrement: () async {
+                            await ref
                                 .read(cartViewModelProvider.notifier)
                                 .updateQuantity(item.id, item.quantity + 1);
                           },
-                          onDecrement: () {
+                          onDecrement: () async {
                             if (item.quantity > 1) {
-                              ref
+                              await ref
                                   .read(cartViewModelProvider.notifier)
                                   .updateQuantity(item.id, item.quantity - 1);
                             } else {
@@ -431,12 +446,14 @@ class CartScreen extends ConsumerWidget {
 class _CartItemCard extends StatelessWidget {
   const _CartItemCard({
     required this.item,
+    required this.onBuyNow,
     required this.onIncrement,
     required this.onDecrement,
     required this.onRemove,
   });
 
   final CartItem item;
+  final VoidCallback onBuyNow;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
   final VoidCallback onRemove;
@@ -505,16 +522,19 @@ class _CartItemCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    GestureDetector(
-                      onTap: onRemove,
-                      behavior: HitTestBehavior.opaque,
-                      child: const Padding(
-                        padding: EdgeInsets.only(left: 4, bottom: 2),
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 17,
-                          color: Color(0xFF9E9E9E),
-                        ),
+                    IconButton(
+                      key: ValueKey('cart-remove-button-${item.id}'),
+                      tooltip: 'Remove item',
+                      onPressed: onRemove,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                      style: IconButton.styleFrom(
+                        foregroundColor: const Color(0xFFDC2626),
+                        backgroundColor: const Color(0xFFFFF1F2),
+                        minimumSize: const Size(34, 34),
+                        maximumSize: const Size(34, 34),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: const CircleBorder(),
                       ),
                     ),
                   ],
@@ -569,7 +589,8 @@ class _CartItemCard extends StatelessWidget {
                     ),
                     const Spacer(),
                     Container(
-                      height: 24,
+                      key: ValueKey('cart-quantity-control-${item.id}'),
+                      height: 30,
                       decoration: BoxDecoration(
                         color: const Color(0xFFF7F8FA),
                         borderRadius: BorderRadius.circular(12),
@@ -589,12 +610,12 @@ class _CartItemCard extends StatelessWidget {
                             child: const Padding(
                               padding: EdgeInsets.symmetric(
                                 horizontal: 8,
-                                vertical: 2,
+                                vertical: 4,
                               ),
                               child: Text(
                                 '-',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF6B7280),
                                   height: 1,
@@ -603,11 +624,11 @@ class _CartItemCard extends StatelessWidget {
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text(
                               '${item.quantity}',
                               style: const TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF1F2937),
                               ),
@@ -621,12 +642,12 @@ class _CartItemCard extends StatelessWidget {
                             child: const Padding(
                               padding: EdgeInsets.symmetric(
                                 horizontal: 8,
-                                vertical: 2,
+                                vertical: 4,
                               ),
                               child: Text(
                                 '+',
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF6B7280),
                                   height: 1,
@@ -638,6 +659,26 @@ class _CartItemCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: onBuyNow,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFFF5722),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.shopping_bag_outlined, size: 14),
+                    label: const Text(
+                      'Buy this item',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

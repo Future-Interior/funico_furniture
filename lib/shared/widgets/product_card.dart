@@ -153,6 +153,7 @@ class ProductCard extends StatelessWidget {
       return CachedNetworkImage(
         imageUrl: product.image,
         fit: BoxFit.cover,
+        fadeInDuration: Duration.zero,
         memCacheWidth: 400,
         placeholder: (_, _) => fallback,
         errorWidget: (_, _, _) => fallback,

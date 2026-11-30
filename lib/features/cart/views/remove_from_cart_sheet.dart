@@ -151,10 +151,11 @@ class RemoveFromCartSheet extends ConsumerWidget {
                 const SizedBox(width: 14),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () {
-                      ref
+                    onPressed: () async {
+                      await ref
                           .read(cartViewModelProvider.notifier)
                           .removeFromCart(item.id);
+                      if (!context.mounted) return;
                       Navigator.of(context).pop(true);
                     },
                     style: ElevatedButton.styleFrom(

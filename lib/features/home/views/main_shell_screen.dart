@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../cart/viewmodels/cart_viewmodel.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 
-class MainShellScreen extends StatelessWidget {
+class MainShellScreen extends ConsumerWidget {
   const MainShellScreen({
     required this.child,
     required this.currentLocation,
@@ -23,7 +25,11 @@ class MainShellScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cartCount = ref.watch(
+      cartViewModelProvider.select((state) => state.allItemCount),
+    );
+
     return Scaffold(
       body: child,
       bottomNavigationBar: SafeArea(
@@ -51,6 +57,7 @@ class MainShellScreen extends StatelessWidget {
                   child: _NavigationTab(
                     label: tab.label,
                     selected: currentLocation == tab.route,
+                    cartCount: tab.label == 'Cart' ? cartCount : 0,
                     onTap: () => context.go(tab.route),
                   ),
                 ),
@@ -66,11 +73,13 @@ class _NavigationTab extends StatelessWidget {
   const _NavigationTab({
     required this.label,
     required this.selected,
+    required this.cartCount,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final int cartCount;
   final VoidCallback onTap;
 
   @override
@@ -82,7 +91,9 @@ class _NavigationTab extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
+      label: label == 'Cart' && cartCount > 0
+          ? '$label, $cartCount items'
+          : label,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(24),
@@ -118,6 +129,49 @@ class _NavigationTab extends StatelessWidget {
   }
 
   Widget _buildIcon(Color color) {
+    if (label == 'Cart') {
+      return SizedBox(
+        width: 24,
+        height: 24,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Center(
+              child: Icon(Icons.shopping_cart_outlined, size: 22, color: color),
+            ),
+            if (cartCount > 0)
+              Positioned(
+                top: -5,
+                right: -7,
+                child: Container(
+                  key: const ValueKey('cart-count-badge'),
+                  constraints: const BoxConstraints(
+                    minWidth: 17,
+                    minHeight: 17,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.error,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white, width: 1.2),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    cartCount > 99 ? '99+' : '$cartCount',
+                    style: GoogleFonts.urbanist(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
     return SizedBox(
       width: 24,
       height: 24,
@@ -128,7 +182,6 @@ class _NavigationTab extends StatelessWidget {
             size: const Size(22, 22),
             painter: _EstimatorNavIconPainter(color: color),
           ),
-          'Cart' => Icon(Icons.shopping_cart_outlined, size: 22, color: color),
           'Orders' => CustomPaint(
             size: const Size(22, 22),
             painter: _ShoppingBagNavIconPainter(color: color),

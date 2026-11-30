@@ -5,12 +5,15 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../shared/models/cart_item.dart';
 import '../../cart/viewmodels/cart_viewmodel.dart';
 import '../viewmodels/checkout_viewmodel.dart';
 import 'order_success_sheet.dart';
 
 class PaymentMethodsScreen extends ConsumerStatefulWidget {
-  const PaymentMethodsScreen({super.key});
+  const PaymentMethodsScreen({super.key, this.checkoutItems});
+
+  final List<CartItem>? checkoutItems;
 
   @override
   ConsumerState<PaymentMethodsScreen> createState() =>
@@ -68,13 +71,15 @@ class _PaymentMethodsScreenState extends ConsumerState<PaymentMethodsScreen> {
       // Place order directly for COD
       setState(() => _isProcessingCOD = true);
       final cartState = ref.read(cartViewModelProvider);
+      final items = widget.checkoutItems ?? cartState.selectedCodeItems;
+      final subtotal = items.fold<double>(
+        0,
+        (sum, item) => sum + item.totalPrice,
+      );
       try {
         final order = await ref
             .read(checkoutViewModelProvider.notifier)
-            .confirmOrder(
-              cartItems: cartState.selectedCodeItems,
-              subtotal: cartState.subtotal,
-            );
+            .confirmOrder(cartItems: items, subtotal: subtotal);
         if (!mounted) return;
         setState(() => _isProcessingCOD = false);
         OrderSuccessSheet.show(
@@ -91,7 +96,10 @@ class _PaymentMethodsScreenState extends ConsumerState<PaymentMethodsScreen> {
       }
     } else {
       // Navigate to enter PIN screen for online/wallet/card
-      context.push(AppRoutes.checkoutPin);
+      final items =
+          widget.checkoutItems ??
+          ref.read(cartViewModelProvider).selectedCodeItems;
+      context.push(AppRoutes.checkoutPin, extra: items);
     }
   }
 
@@ -99,9 +107,15 @@ class _PaymentMethodsScreenState extends ConsumerState<PaymentMethodsScreen> {
   Widget build(BuildContext context) {
     final checkoutState = ref.watch(checkoutViewModelProvider);
     final cartState = ref.watch(cartViewModelProvider);
-    final total = cartState.subtotal +
+    final items = widget.checkoutItems ?? cartState.selectedCodeItems;
+    final subtotal = items.fold<double>(
+      0,
+      (sum, item) => sum + item.totalPrice,
+    );
+    final total =
+        subtotal +
         checkoutState.selectedShippingOption.price -
-        (cartState.subtotal * checkoutState.promoDiscountRate);
+        (subtotal * checkoutState.promoDiscountRate);
 
     return Scaffold(
       backgroundColor: Colors.white,

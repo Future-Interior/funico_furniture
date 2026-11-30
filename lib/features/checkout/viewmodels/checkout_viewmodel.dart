@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/models/address.dart';
@@ -78,13 +79,13 @@ class CheckoutState {
 }
 
 class CheckoutViewModel extends Notifier<CheckoutState> {
-  late final CheckoutRepository _repository;
+  CheckoutRepository get _repository => ref.read(checkoutRepositoryProvider);
 
   @override
   CheckoutState build() {
-    _repository = ref.watch(checkoutRepositoryProvider);
     final profileState = ref.watch(profileViewModelProvider);
-    final initialAddress = profileState.defaultAddress ??
+    final initialAddress =
+        profileState.defaultAddress ??
         const Address(
           id: 'default_home',
           name: 'Home',
@@ -151,8 +152,11 @@ class CheckoutViewModel extends Notifier<CheckoutState> {
       // Save order to orders viewmodel
       ref.read(ordersViewModelProvider.notifier).addOrder(savedOrder);
 
-      // Clear the cart
-      ref.read(cartViewModelProvider.notifier).clearCart();
+      // Remove only the items that were included in this order.
+      final cartViewModel = ref.read(cartViewModelProvider.notifier);
+      for (final item in cartItems) {
+        await cartViewModel.removeFromCart(item.id);
+      }
 
       state = state.copyWith(isLoading: false, lastPlacedOrder: savedOrder);
       return savedOrder;

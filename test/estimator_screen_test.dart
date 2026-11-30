@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:funica/core/constants/app_assets.dart';
+import 'package:funica/core/services/firebase_image_cache_manager.dart';
+import 'package:funica/core/theme/app_theme.dart';
 import 'package:funica/features/cart/views/cart_screen.dart';
 import 'package:funica/features/estimator/models/estimator_model.dart';
 import 'package:funica/features/estimator/repositories/estimator_repository.dart';
 import 'package:funica/features/estimator/viewmodels/estimator_viewmodel.dart';
 import 'package:funica/features/estimator/views/estimator_screen.dart';
-import 'package:funica/features/orders/views/my_orders_screen.dart';
+import 'package:funica/features/estimator/views/product_comparison_screen.dart';
+import 'package:funica/features/home/views/main_shell_screen.dart';
 import 'package:funica/shared/models/product.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -74,6 +79,39 @@ void main() {
     expect(quote.ratePerSqFt, package.ratePerSqFt);
   });
 
+  test('saved quotes are empty until a quote is saved', () async {
+    expect(await EstimatorRepository().loadSavedQuotes(), isEmpty);
+  });
+
+  test('previously grouped product quotes load as separate quotes', () async {
+    final repository = EstimatorRepository();
+    await repository.saveQuote(
+      EstimatorQuote(
+        id: '${EstimatorQuote.productQuoteIdPrefix}default_quote_1',
+        quoteName: 'Quote 1',
+        bhk: '',
+        purpose: '',
+        packageTitle: '',
+        estimatedCostMin: 5000,
+        estimatedCostMax: 5000,
+        createdAt: DateTime(2026, 11, 30),
+        roomBreakdown: const {'Wall Unit': 3000, 'Coffee Table': 2000},
+      ),
+    );
+
+    final quotes = await repository.loadSavedQuotes();
+    expect(quotes, hasLength(2));
+    expect(quotes.map((quote) => quote.displayName).toSet(), {
+      'Wall Unit',
+      'Coffee Table',
+    });
+    expect(quotes.map((quote) => quote.estimatedCostMin).toSet(), {
+      3000.0,
+      2000.0,
+    });
+    expect((await repository.loadSavedQuotes()), hasLength(2));
+  });
+
   test('product quotes show selected products without package names', () {
     final quote = EstimatorQuote(
       id: EstimatorQuote.productQuoteId,
@@ -137,6 +175,59 @@ void main() {
       container.read(estimatorViewModelProvider).savedQuotes.last.id,
       productQuotes.last.id,
     );
+  });
+
+  test('each product added to a selected quote is saved separately', () async {
+    final target = estimatorQuoteTargets([]).first;
+    final container = ProviderContainer(
+      overrides: [
+        estimatorRepositoryProvider.overrideWithValue(
+          _TestEstimatorRepository(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final viewModel = container.read(estimatorViewModelProvider.notifier);
+
+    await viewModel.addProductToQuote(
+      const Product(
+        id: 'grouped-product-one',
+        name: 'Oak Shelf',
+        category: 'Storage',
+        price: 1800,
+        image: '',
+      ),
+      2,
+      quoteName: target.name,
+    );
+    await viewModel.addProductToQuote(
+      const Product(
+        id: 'grouped-product-two',
+        name: 'Desk Lamp',
+        category: 'Lighting',
+        price: 2200,
+        image: '',
+      ),
+      1,
+      quoteName: target.name,
+    );
+
+    final quotes = container
+        .read(estimatorViewModelProvider)
+        .savedQuotes
+        .where((quote) => quote.quoteName == target.name)
+        .toList();
+    expect(quotes, hasLength(2));
+    expect(quotes.map((quote) => quote.roomBreakdown.keys.single).toSet(), {
+      'Oak Shelf',
+      'Desk Lamp',
+    });
+    expect(quotes.map((quote) => quote.estimatedCostMin).toSet(), {
+      3600.0,
+      2200.0,
+    });
+    expect(quotes.every((quote) => quote.isProductQuote), isTrue);
+    expect(quotes[0].id, isNot(quotes[1].id));
   });
 
   test(
@@ -228,6 +319,48 @@ void main() {
       expect(find.text('Next Step'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+      final configurationImageBox = find.byKey(
+        const ValueKey('bhk-configuration-image-box'),
+      );
+      expect(configurationImageBox, findsOneWidget);
+      expect(
+        find.descendant(
+          of: configurationImageBox,
+          matching: find.byIcon(Icons.chevron_left_rounded),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: configurationImageBox,
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        ),
+        findsNothing,
+      );
+      final configurationImage = tester.widget<CachedNetworkImage>(
+        find.descendant(
+          of: configurationImageBox,
+          matching: find.byType(CachedNetworkImage),
+        ),
+      );
+      expect(configurationImage.fit, BoxFit.contain);
+      expect(configurationImage.fadeInDuration, Duration.zero);
+      expect(configurationImage.memCacheWidth, 1200);
+      expect(
+        configurationImage.cacheManager,
+        FirebaseImageCacheManager.instance,
+      );
+      final previewImage = configurationImage.placeholder!(
+        tester.element(configurationImageBox),
+        configurationImage.imageUrl,
+      );
+      expect(previewImage, isA<Image>());
+      final previewProvider = (previewImage as Image).image;
+      final assetProvider = previewProvider is ResizeImage
+          ? previewProvider.imageProvider
+          : previewProvider;
+      expect(assetProvider, isA<AssetImage>());
+      expect((assetProvider as AssetImage).assetName, AppAssets.floorplanBhk1);
       final quoteNameField = tester.widget<TextField>(find.byType(TextField));
       expect(quoteNameField.decoration?.prefixIcon, isA<Icon>());
 
@@ -257,6 +390,29 @@ void main() {
         imageArea.width / (imageArea.width + detailsArea.width),
         closeTo(0.7, 0.02),
       );
+
+      await tester.tap(
+        find.byKey(const ValueKey('package-carousel-image-basic-0')),
+      );
+      await _pumpEstimator(tester);
+      final imagePreview = find.byKey(
+        const ValueKey('estimator-image-preview-dialog'),
+      );
+      expect(imagePreview, findsOneWidget);
+      expect(
+        find.descendant(
+          of: imagePreview,
+          matching: find.byType(InteractiveViewer),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: imagePreview, matching: find.text('Basic Package')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Close image preview'));
+      await _pumpEstimator(tester);
+      expect(imagePreview, findsNothing);
 
       expect(
         find.byKey(const ValueKey('package-carousel-indicator-basic')),
@@ -343,7 +499,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
 
     expect(pageController.page, closeTo(1, 0.15));
-    expect(find.text('Search saved quotes'), findsOneWidget);
+    expect(find.text('Search saved quotes'), findsNothing);
 
     await tester.drag(tabPagesFinder, const Offset(500, 0));
     await tester.pump(const Duration(seconds: 2));
@@ -378,7 +534,51 @@ void main() {
     expect(find.byType(ErrorWidget), findsNothing);
   });
 
-  testWidgets('My Quotes tab shows searchable quote cards', (tester) async {
+  testWidgets('My Quotes tab shows quote cards without search', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          estimatorRepositoryProvider.overrideWithValue(
+            _SeededEstimatorRepository(),
+          ),
+        ],
+        child: const MaterialApp(home: EstimatorScreen()),
+      ),
+    );
+    await _pumpEstimator(tester);
+
+    await tester.tap(find.text('MY QUOTES'));
+    await _pumpEstimator(tester);
+
+    expect(find.text('Search saved quotes'), findsNothing);
+    expect(find.byKey(const ValueKey('saved-quotes-search')), findsNothing);
+    expect(find.byIcon(Icons.filter_list_rounded), findsNothing);
+    expect(find.text('Dream 2BHK Renovation'), findsOneWidget);
+    expect(find.text('View Details'), findsOneWidget);
+    expect(find.text('Compare'), findsOneWidget);
+    expect(find.text('Generate All Packages PDFs'), findsOneWidget);
+    expect(find.text('Add Products'), findsOneWidget);
+
+    final quotesList = find.ancestor(
+      of: find.text('Dream 2BHK Renovation'),
+      matching: find.byType(ListView),
+    );
+    expect(
+      find.descendant(
+        of: quotesList,
+        matching: find.text('Generate All Packages PDFs'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('empty My Quotes opens Basic Package products directly', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -397,32 +597,46 @@ void main() {
 
     await tester.tap(find.text('MY QUOTES'));
     await _pumpEstimator(tester);
+    expect(find.text('Calculate Cost Now'), findsNothing);
+    expect(find.text('Basic Package'), findsOneWidget);
 
-    expect(find.text('Search saved quotes'), findsOneWidget);
-    expect(find.text('Dream 2BHK Renovation'), findsOneWidget);
-    expect(find.text('View Details'), findsOneWidget);
-    expect(find.text('Compare'), findsOneWidget);
-    expect(find.text('Generate All Packages PDFs'), findsOneWidget);
-    expect(find.text('Add Products'), findsOneWidget);
-
-    final quotesList = find.ancestor(
-      of: find.text('Dream 2BHK Renovation'),
-      matching: find.byType(ListView),
-    );
+    await tester.tap(find.byKey(const ValueKey('my-quotes-basic-package')));
+    await _pumpEstimator(tester);
+    expect(find.byKey(const ValueKey('package-room-title')), findsOneWidget);
     expect(
-      find.descendant(
-        of: quotesList,
-        matching: find.text('Generate All Packages PDFs'),
-      ),
-      findsOneWidget,
+      tester
+          .widget<Text>(find.byKey(const ValueKey('package-room-title')))
+          .data,
+      'Basic Package',
     );
+    expect(find.text('Wall Mount TV Unit - 1BHK'), findsOneWidget);
+  });
 
-    await tester.enterText(
-      find.byKey(const ValueKey('saved-quotes-search')),
-      'not a saved quote',
+  testWidgets('Add to Quote picker includes existing saved quotes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          estimatorRepositoryProvider.overrideWithValue(
+            _SeededEstimatorRepository(),
+          ),
+        ],
+        child: const MaterialApp(home: EstimatorScreen()),
+      ),
     );
     await _pumpEstimator(tester);
-    expect(find.text('No quotes match your search.'), findsOneWidget);
+
+    await tester.tap(find.text('PRODUCTS'));
+    await _pumpEstimator(tester);
+    await tester.tap(find.text('Add to Quote').first);
+    await _pumpEstimator(tester);
+
+    expect(find.text('Dream 2BHK Renovation'), findsOneWidget);
   });
 
   testWidgets('Products tab shows package filters and selectable products', (
@@ -448,11 +662,24 @@ void main() {
     await _pumpEstimator(tester);
 
     expect(find.text('View our products'), findsOneWidget);
-    expect(find.text('Search products...'), findsOneWidget);
+    for (final tooltip in ['Search', 'Notifications', 'More Options']) {
+      expect(find.byTooltip(tooltip), findsOneWidget);
+    }
+    expect(find.byTooltip('Wishlist'), findsNothing);
+    expect(find.byTooltip('Share products'), findsNothing);
+    expect(find.text('Search products...'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('estimator-products-search')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('estimator-products-filter')),
+      findsNothing,
+    );
     expect(find.text('All Packages'), findsOneWidget);
     expect(find.text('All Items'), findsOneWidget);
-    // Product images remain unlabeled; dimensions can be swapped.
-    expect(find.text('Qty'), findsWidgets);
+    // Product images remain unlabeled; quantity controls are not shown.
+    expect(find.text('Qty'), findsNothing);
     expect(find.text('(L × H)'), findsWidgets);
     expect(find.byTooltip('Swap dimensions'), findsWidgets);
     expect(find.text('Wall Mount TV Unit - 1BHK'), findsOneWidget);
@@ -528,7 +755,7 @@ void main() {
         of: productsScroll,
         matching: find.text('Search products...'),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.descendant(of: productsScroll, matching: find.text('All Packages')),
@@ -564,14 +791,16 @@ void main() {
     final productCard = find.byKey(
       const ValueKey('estimator-product-card-basic-tv-unit'),
     );
-    final quantityControl = find.byKey(
-      const ValueKey('estimator-product-quantity-basic-tv-unit'),
-    );
     await tester.ensureVisible(dimensionControl);
     expect(tester.getSize(productCard).width, greaterThan(530));
-    final quantitySize = tester.getSize(quantityControl);
-    expect(quantitySize.width, greaterThan(102));
-    expect(quantitySize.height, greaterThan(38));
+    final dimensionSize = tester.getSize(dimensionControl);
+    expect(dimensionSize.width, greaterThan(300));
+    expect(dimensionSize.height, greaterThan(45));
+    final dimensionValue = find.descendant(
+      of: dimensionControl,
+      matching: find.textContaining('ft'),
+    );
+    expect(tester.widget<Text>(dimensionValue).style?.fontSize, 16);
 
     await tester.tap(dimensionControl);
     await _pumpEstimator(tester);
@@ -605,15 +834,27 @@ void main() {
     await tester.ensureVisible(find.text('Add to Quote').first);
     await tester.tap(find.text('Add to Quote').first);
     await _pumpEstimator(tester);
+    for (final quoteName in ['Quote 1', 'Quote 2', 'Quote 3']) {
+      expect(find.text(quoteName), findsOneWidget);
+    }
+    await tester.tap(find.text('Quote 1'));
+    await _pumpEstimator(tester);
     expect(find.text('₹18,500'), findsWidgets);
+    expect(find.text('₹0 / sq.ft'), findsOneWidget);
+
+    await tester.tap(find.text('Added (1)').first);
+    await _pumpEstimator(tester);
+    await tester.tap(find.text('Quote 1'));
+    await _pumpEstimator(tester);
 
     await tester.tap(find.text('MY QUOTES'));
     await _pumpEstimator(tester);
-    expect(find.text('Wall Mount TV Unit - 1BHK'), findsOneWidget);
-    expect(find.text('Selected product'), findsOneWidget);
-    expect(find.text('1 product added to My Quotes'), findsOneWidget);
+    expect(find.text('Wall Mount TV Unit - 1BHK'), findsNWidgets(2));
+    expect(find.text('Added to Quote 1'), findsNWidgets(2));
+    expect(find.text('Selected product'), findsNWidgets(2));
+    expect(find.text('1 product added to My Quotes'), findsNWidgets(2));
     expect(find.text('1BHK • Basic Package'), findsNothing);
-    expect(find.text('₹18,500'), findsOneWidget);
+    expect(find.text('₹18,500'), findsNWidgets(2));
 
     await tester.tap(find.text('Detailed').last);
     await _pumpEstimator(tester);
@@ -621,7 +862,73 @@ void main() {
     expect(find.text('1BHK • Basic Package • Renovate'), findsNothing);
   });
 
-  testWidgets('Adding an estimator product opens the cart', (tester) async {
+  testWidgets(
+    'Adding a product keeps the estimator open until Cart is tapped',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final router = GoRouter(
+        initialLocation: '/estimator',
+        routes: [
+          ShellRoute(
+            builder: (context, state, child) => MainShellScreen(
+              currentLocation: state.matchedLocation,
+              child: child,
+            ),
+            routes: [
+              GoRoute(
+                path: '/estimator',
+                builder: (_, _) => const EstimatorScreen(),
+              ),
+              GoRoute(path: '/cart', builder: (_, _) => const CartScreen()),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            estimatorRepositoryProvider.overrideWithValue(
+              _TestEstimatorRepository(),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await _pumpEstimator(tester);
+
+      await tester.tap(find.text('PRODUCTS'));
+      await _pumpEstimator(tester);
+      await tester.ensureVisible(find.text('Add to Cart').first);
+      await tester.tap(find.text('Add to Cart').first);
+      await _pumpEstimator(tester);
+
+      expect(find.byType(EstimatorScreen), findsOneWidget);
+      expect(find.text('My Cart'), findsNothing);
+      final cartBadge = find.byKey(const ValueKey('cart-count-badge'));
+      expect(cartBadge, findsOneWidget);
+      expect(
+        find.descendant(of: cartBadge, matching: find.text('1')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Cart'));
+      await tester.pumpAndSettle();
+      expect(find.text('My Cart'), findsOneWidget);
+      expect(find.text('Review your items'), findsOneWidget);
+      expect(find.text('My Code'), findsNothing);
+      expect(find.text('Wall Mount TV Unit - 1BHK'), findsOneWidget);
+      expect(find.text('Price: ₹18,500'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Adding a product to cart updates the total rate estimate', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -631,7 +938,6 @@ void main() {
       routes: [
         GoRoute(path: '/estimator', builder: (_, _) => const EstimatorScreen()),
         GoRoute(path: '/cart', builder: (_, _) => const CartScreen()),
-        GoRoute(path: '/orders', builder: (_, _) => const MyOrdersScreen()),
       ],
     );
     addTearDown(router.dispose);
@@ -647,23 +953,143 @@ void main() {
       ),
     );
     await _pumpEstimator(tester);
+    await tester.tap(find.text('PRODUCTS'));
+    await _pumpEstimator(tester);
+
+    await tester.ensureVisible(find.text('Add to Cart').first);
+    await tester.tap(find.text('Add to Cart').first);
+    await _pumpEstimator(tester);
+    expect(find.text('My Cart'), findsNothing);
+    expect(find.text('₹18,500 / sq.ft'), findsOneWidget);
+  });
+
+  testWidgets('Dimension edit dialog renders cleanly with AppTheme.light', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          estimatorRepositoryProvider.overrideWithValue(
+            _TestEstimatorRepository(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const EstimatorScreen(),
+        ),
+      ),
+    );
+    await _pumpEstimator(tester);
 
     await tester.tap(find.text('PRODUCTS'));
     await _pumpEstimator(tester);
-    await tester.ensureVisible(find.text('Add to Cart').first);
-    await tester.tap(find.text('Add to Cart').first);
-    await tester.pumpAndSettle();
 
-    expect(find.text('My Cart'), findsOneWidget);
-    expect(find.text('Review your items'), findsOneWidget);
-    expect(find.text('My Code'), findsNothing);
-    expect(find.text('Wall Mount TV Unit - 1BHK'), findsOneWidget);
-    expect(find.text('Price: ₹18,500'), findsOneWidget);
-    expect(find.text('Buy Now'), findsOneWidget);
-    await tester.ensureVisible(find.text('Buy Now'));
-    await tester.tap(find.text('Buy Now'));
-    await tester.pumpAndSettle();
-    expect(find.text('My Orders'), findsOneWidget);
+    final dimensionControl = find.byKey(
+      const ValueKey('estimator-product-dimensions-basic-tv-unit'),
+    );
+    await tester.ensureVisible(dimensionControl);
+    await tester.tap(dimensionControl);
+    await _pumpEstimator(tester);
+
+    expect(find.byKey(const ValueKey('dimension-edit-dialog')), findsOneWidget);
+    expect(find.text('ENTER DIMENSIONS'), findsOneWidget);
+    expect(find.text('Length'), findsOneWidget);
+    expect(find.text('Height'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('dimension-length-input')),
+      '10.5 ft',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('dimension-height-input')),
+      '6.0 ft',
+    );
+    await tester.tap(find.byKey(const ValueKey('dimension-save-button')));
+    await _pumpEstimator(tester);
+
+    expect(find.text('10.5 ft × 6.0 ft'), findsOneWidget);
+  });
+
+  testWidgets('package comparison uses the product dimension dialog', (
+    tester,
+  ) async {
+    final package = PackageConfig.allPackages.first;
+    final product = Product.sampleProducts.first.copyWith(
+      dimensions: '(L × H) 8.5 ft × 4.0 ft',
+      packageId: package.id,
+      packageTitle: package.title,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          estimatorRepositoryProvider.overrideWithValue(
+            _TestEstimatorRepository(),
+          ),
+        ],
+        child: MaterialApp(
+          home: ProductComparisonScreen(
+            products: [product],
+            packages: PackageConfig.allPackages,
+          ),
+        ),
+      ),
+    );
+    await _pumpEstimator(tester);
+
+    final quantityControl = find.byKey(
+      ValueKey('product-comparison-quantity-${product.id}'),
+    );
+    expect(tester.getSize(quantityControl).height, 44);
+
+    final dimensionControl = find.byKey(
+      ValueKey('product-comparison-dimensions-${product.id}'),
+    );
+    await tester.ensureVisible(dimensionControl);
+    await tester.tap(dimensionControl);
+    await _pumpEstimator(tester);
+
+    expect(find.byKey(const ValueKey('dimension-edit-dialog')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('dimension-length-input')),
+      '9.0 ft',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('dimension-height-input')),
+      '5.0 ft',
+    );
+    await tester.tap(find.byKey(const ValueKey('dimension-save-button')));
+    await _pumpEstimator(tester);
+    expect(
+      find.descendant(
+        of: dimensionControl,
+        matching: find.text('9.0 ft × 5.0 ft'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.descendant(
+        of: dimensionControl,
+        matching: find.byTooltip('Swap dimensions'),
+      ),
+    );
+    await _pumpEstimator(tester);
+    expect(
+      find.descendant(of: dimensionControl, matching: find.text('(H × L)')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dimensionControl,
+        matching: find.text('5.0 ft × 9.0 ft'),
+      ),
+      findsOneWidget,
+    );
   });
 }
 
@@ -676,6 +1102,32 @@ class _TestEstimatorRepository extends EstimatorRepository {
   @override
   Future<List<PackageConfig>> fetchPackages() async =>
       PackageConfig.allPackages;
+}
+
+class _SeededEstimatorRepository extends _TestEstimatorRepository {
+  @override
+  Future<List<EstimatorQuote>> loadSavedQuotes() async => [
+    EstimatorQuote(
+      id: 'sample_quote_1',
+      quoteName: 'Dream 2BHK Renovation',
+      bhk: '2BHK',
+      purpose: 'Renovate',
+      packageTitle: 'Modern Package',
+      ratePerSqFt: 1500,
+      approxAreaSqFt: 960,
+      estimatedCostMin: 1296000,
+      estimatedCostMax: 1584000,
+      createdAt: DateTime(2026, 11, 28),
+      itemsSummaryText: '14 items (Acrylic Kitchen, 3 Wardrobes...)',
+      roomBreakdown: const {
+        'Modular Kitchen': 460000,
+        'Living & Dining': 403000,
+        'Bedrooms & Wardrobes': 360000,
+        'Bathrooms & Lighting': 144000,
+        'Civil, Paint & Electrical': 73000,
+      },
+    ),
+  ];
 }
 
 class _FailingEstimatorRepository extends EstimatorRepository {

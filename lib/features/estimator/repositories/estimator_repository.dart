@@ -504,32 +504,10 @@ class EstimatorRepository {
       final prefs = await SharedPreferences.getInstance();
       final jsonList = prefs.getStringList(_quotesKey);
       if (jsonList == null || jsonList.isEmpty) {
-        // Return default starter quote for demo if empty
-        return [
-          EstimatorQuote(
-            id: 'sample_quote_1',
-            quoteName: 'Dream 2BHK Renovation',
-            bhk: '2BHK',
-            purpose: 'Renovate',
-            packageTitle: 'Modern Package',
-            ratePerSqFt: 1500,
-            approxAreaSqFt: 960,
-            estimatedCostMin: 1296000,
-            estimatedCostMax: 1584000,
-            createdAt: DateTime.now().subtract(const Duration(days: 2)),
-            itemsSummaryText: '14 items (Acrylic Kitchen, 3 Wardrobes...)',
-            roomBreakdown: const {
-              'Modular Kitchen': 460000,
-              'Living & Dining': 403000,
-              'Bedrooms & Wardrobes': 360000,
-              'Bathrooms & Lighting': 144000,
-              'Civil, Paint & Electrical': 73000,
-            },
-          ),
-        ];
+        return [];
       }
 
-      return jsonList.map((item) {
+      final savedQuotes = jsonList.map((item) {
         final map = jsonDecode(item) as Map<String, dynamic>;
         final breakdownMap =
             (map['roomBreakdown'] as Map<String, dynamic>?) ?? {};
@@ -554,6 +532,32 @@ class EstimatorRepository {
           roomBreakdown: convertedBreakdown,
         );
       }).toList();
+      final normalizedQuotes = <EstimatorQuote>[];
+      var splitProductQuote = false;
+      for (final quote in savedQuotes) {
+        if (!quote.isProductQuote || quote.roomBreakdown.length < 2) {
+          normalizedQuotes.add(quote);
+          continue;
+        }
+
+        splitProductQuote = true;
+        var index = 0;
+        for (final entry in quote.roomBreakdown.entries) {
+          normalizedQuotes.add(
+            quote.copyWith(
+              id: '${EstimatorQuote.productQuoteIdPrefix}${quote.id}_${index++}',
+              estimatedCostMin: entry.value,
+              estimatedCostMax: entry.value,
+              roomBreakdown: {entry.key: entry.value},
+            ),
+          );
+        }
+      }
+
+      if (splitProductQuote) {
+        await _persistSavedQuotes(normalizedQuotes);
+      }
+      return normalizedQuotes;
     } catch (_) {
       return [];
     }

@@ -10,15 +10,20 @@ import '../../cart/viewmodels/cart_viewmodel.dart';
 import '../viewmodels/checkout_viewmodel.dart';
 
 class CheckoutScreen extends ConsumerWidget {
-  const CheckoutScreen({super.key});
+  const CheckoutScreen({super.key, this.checkoutItems});
+
+  final List<CartItem>? checkoutItems;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final checkoutState = ref.watch(checkoutViewModelProvider);
     final cartState = ref.watch(cartViewModelProvider);
-    final items = cartState.selectedCodeItems;
+    final items = checkoutItems ?? cartState.selectedCodeItems;
 
-    final subtotal = cartState.subtotal;
+    final subtotal = items.fold<double>(
+      0,
+      (sum, item) => sum + item.totalPrice,
+    );
     final shippingFee = checkoutState.selectedShippingOption.price;
     final discount = subtotal * checkoutState.promoDiscountRate;
     final total = subtotal + shippingFee - discount;
@@ -184,7 +189,10 @@ class CheckoutScreen extends ConsumerWidget {
                             height: 48,
                             child: ElevatedButton(
                               onPressed: () {
-                                context.push(AppRoutes.paymentMethods);
+                                context.push(
+                                  AppRoutes.paymentMethods,
+                                  extra: items,
+                                );
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFFFF5722),

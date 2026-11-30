@@ -10,10 +10,12 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/services/firebase_image_cache_manager.dart';
 import '../../../shared/models/product.dart';
 import '../../cart/viewmodels/cart_viewmodel.dart';
 import '../models/estimator_model.dart';
 import '../viewmodels/estimator_viewmodel.dart';
+import '../widgets/dimension_control.dart';
 import 'product_comparison_screen.dart';
 
 class EstimatorScreen extends ConsumerStatefulWidget {
@@ -106,14 +108,18 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
     );
   }
 
-  Future<void> _addProductToQuote(Product product, int quantity) async {
+  Future<void> _addProductToQuote(
+    Product product,
+    int quantity,
+    String quoteName,
+  ) async {
     try {
       await ref
           .read(estimatorViewModelProvider.notifier)
-          .addProductToQuote(product, quantity);
+          .addProductToQuote(product, quantity, quoteName: quoteName);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${product.name} added to My Quotes.')),
+        SnackBar(content: Text('${product.name} added to $quoteName.')),
       );
     } catch (error, stackTrace) {
       debugPrint('Failed to add product to estimator quote: $error');
@@ -123,6 +129,39 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
         const SnackBar(content: Text('Could not add product to My Quotes.')),
       );
     }
+  }
+
+  void _openPackageProducts(String packageId) {
+    final vm = ref.read(estimatorViewModelProvider.notifier);
+    vm.selectPackage(packageId);
+    final state = ref.read(estimatorViewModelProvider);
+    final packages = state.packages.isNotEmpty
+        ? state.packages
+        : PackageConfig.allPackages;
+    final selectedPackage = packages.firstWhere(
+      (package) => package.id == packageId,
+      orElse: () => PackageConfig.allPackages.firstWhere(
+        (package) => package.id == packageId,
+        orElse: () => packages.first,
+      ),
+    );
+
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => _PackageRoomProductsScreen(
+          package: selectedPackage,
+          packages: packages,
+          onProductTap: (product) =>
+              context.push(AppRoutes.productDetails, extra: product),
+          onAddToQuote: _addProductToQuote,
+          onAddToCart: (product, quantity) async {
+            await ref
+                .read(cartViewModelProvider.notifier)
+                .addToCart(product, quantity: quantity);
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -180,32 +219,154 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
           actions: state.currentTabIndex == 2
               ? [
                   IconButton(
-                    tooltip: 'Wishlist',
-                    onPressed: () => context.go(AppRoutes.wishlist),
                     icon: const Icon(
-                      Icons.favorite_border_rounded,
-                      color: Color(0xFF1E293B),
+                      Icons.search_rounded,
+                      size: 24,
+                      color: AppColors.textPrimary,
                     ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 38,
+                    ),
+                    tooltip: 'Search',
+                    onPressed: () => context.push(AppRoutes.search),
                   ),
                   IconButton(
-                    tooltip: 'Share products',
-                    onPressed: () {
-                      Clipboard.setData(
-                        const ClipboardData(
-                          text: 'Explore furniture products in Funica.',
+                    icon: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Icon(
+                          Icons.notifications_none_rounded,
+                          size: 24,
+                          color: AppColors.textPrimary,
                         ),
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Product link copied to clipboard.'),
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
                         ),
-                      );
-                    },
-                    icon: const Icon(
-                      Icons.share_outlined,
-                      color: Color(0xFF1E293B),
-                      size: 20,
+                      ],
                     ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 38,
+                    ),
+                    tooltip: 'Notifications',
+                    onPressed: () => context.push(AppRoutes.notifications),
+                  ),
+                  PopupMenuButton<String>(
+                    icon: const Icon(
+                      Icons.more_vert_rounded,
+                      size: 22,
+                      color: AppColors.textPrimary,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 38,
+                    ),
+                    tooltip: 'More Options',
+                    color: AppColors.surface,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: AppColors.border),
+                    ),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'cart':
+                          context.go(AppRoutes.cart);
+                        case 'wishlist':
+                          context.push(AppRoutes.wishlist);
+                        case 'orders':
+                          context.push(AppRoutes.orders);
+                        case 'help':
+                          context.push(AppRoutes.helpCenter);
+                        case 'profile':
+                          context.push(AppRoutes.profile);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'cart',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.shopping_bag_outlined,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 10),
+                            Text('My Cart'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'wishlist',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.favorite_border_rounded,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 10),
+                            Text('Wishlist'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'orders',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.receipt_long_outlined,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 10),
+                            Text('Orders'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'help',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.help_outline_rounded,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 10),
+                            Text('Help Center'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'profile',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.person_outline_rounded,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 10),
+                            Text('Profile'),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ]
               : null,
@@ -232,8 +393,6 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                           quoteNameController: _quoteNameController,
                           state: state,
                           onBhkSelected: (bhk) => vm.selectBhk(bhk),
-                          onPrevBhk: () => vm.prevBhk(),
-                          onNextBhk: () => vm.nextBhk(),
                           onPurposeSelected: (purpose) =>
                               vm.selectPurpose(purpose),
                           onQuoteNameChanged: (name) => vm.setQuoteName(name),
@@ -241,35 +400,7 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                         )
                       : _CalculateStep2PackagesContent(
                           state: state,
-                          onSelectPackage: (id) {
-                            vm.selectPackage(id);
-                            final packages = state.packages.isNotEmpty
-                                ? state.packages
-                                : PackageConfig.allPackages;
-                            final selectedPackage = packages.firstWhere(
-                              (package) => package.id == id,
-                              orElse: () => packages.first,
-                            );
-                            Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
-                                builder: (_) => _PackageRoomProductsScreen(
-                                  package: selectedPackage,
-                                  packages: packages,
-                                  onProductTap: (product) => context.push(
-                                    AppRoutes.productDetails,
-                                    extra: product,
-                                  ),
-                                  onAddToQuote: _addProductToQuote,
-                                  onAddToCart: (product, quantity) {
-                                    ref
-                                        .read(cartViewModelProvider.notifier)
-                                        .addToCart(product, quantity: quantity);
-                                    context.push(AppRoutes.cart);
-                                  },
-                                ),
-                              ),
-                            );
-                          },
+                          onSelectPackage: _openPackageProducts,
                         ),
 
                   // Tab 1: MY QUOTES
@@ -277,9 +408,7 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                     quotes: state.savedQuotes,
                     onDeleteQuote: (id) => vm.deleteQuote(id),
                     onQuoteTap: (quote) => _showEstimateSummarySheet(quote),
-                    onCreateNewQuoteTap: () {
-                      vm.setTab(0);
-                    },
+                    onOpenBasicPackage: () => _openPackageProducts('basic'),
                     onAddProductsTap: () => vm.setTab(2),
                   ),
 
@@ -295,11 +424,10 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                       vm.setTab(0);
                       vm.goToPackageSelection();
                     },
-                    onAddToCart: (product, quantity) {
-                      ref
+                    onAddToCart: (product, quantity) async {
+                      await ref
                           .read(cartViewModelProvider.notifier)
                           .addToCart(product, quantity: quantity);
-                      context.push(AppRoutes.cart);
                     },
                   ),
                 ],
@@ -442,8 +570,6 @@ class _CalculateStep1Content extends StatelessWidget {
     required this.quoteNameController,
     required this.state,
     required this.onBhkSelected,
-    required this.onPrevBhk,
-    required this.onNextBhk,
     required this.onPurposeSelected,
     required this.onQuoteNameChanged,
     required this.onNextStepTap,
@@ -452,8 +578,6 @@ class _CalculateStep1Content extends StatelessWidget {
   final TextEditingController quoteNameController;
   final EstimatorState state;
   final ValueChanged<String> onBhkSelected;
-  final VoidCallback onPrevBhk;
-  final VoidCallback onNextBhk;
   final ValueChanged<String> onPurposeSelected;
   final ValueChanged<String> onQuoteNameChanged;
   final VoidCallback onNextStepTap;
@@ -466,6 +590,7 @@ class _CalculateStep1Content extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bhkConfig = state.currentBhkConfig;
+    final previewImage = _bhkPreviewAsset(bhkConfig.bhk);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -527,6 +652,7 @@ class _CalculateStep1Content extends StatelessWidget {
 
           // 3D Floor Plan Card
           Container(
+            key: const ValueKey('bhk-configuration-image-box'),
             height: 250,
             width: double.infinity,
             decoration: BoxDecoration(
@@ -538,76 +664,45 @@ class _CalculateStep1Content extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               child: Stack(
                 children: [
-                  // Full 3D image with BoxFit.contain - no cropping, entire layout fully visible
                   Positioned.fill(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
+                    child: GestureDetector(
+                      onTap: () => _showFullscreen3dImage(
+                        context,
+                        bhkConfig.imageAsset,
+                        bhkConfig.title,
+                        fallbackImage: previewImage,
                       ),
-                      child: GestureDetector(
-                        onTap: () => _showFullscreen3dImage(
-                          context,
-                          bhkConfig.imageAsset,
-                          bhkConfig.title,
-                        ),
-                        child:
-                            bhkConfig.imageAsset.startsWith('http://') ||
-                                bhkConfig.imageAsset.startsWith('https://')
-                            ? CachedNetworkImage(
-                                imageUrl: bhkConfig.imageAsset,
+                      child:
+                          bhkConfig.imageAsset.startsWith('http://') ||
+                              bhkConfig.imageAsset.startsWith('https://')
+                          ? CachedNetworkImage(
+                              imageUrl: bhkConfig.imageAsset,
+                              cacheManager: FirebaseImageCacheManager.instance,
+                              fit: BoxFit.contain,
+                              fadeInDuration: Duration.zero,
+                              memCacheWidth: 1200,
+                              placeholder: (context, url) => Image.asset(
+                                previewImage,
                                 fit: BoxFit.contain,
-                                placeholder: (context, url) => const Center(
-                                  child: SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                ),
-                                errorWidget: (context, url, error) =>
-                                    Image.asset(
-                                      AppAssets.floorplanSample,
-                                      fit: BoxFit.contain,
-                                    ),
-                              )
-                            : Image.asset(
-                                bhkConfig.imageAsset,
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    Image.asset(
-                                      AppAssets.floorplanSample,
-                                      fit: BoxFit.contain,
-                                    ),
+                                cacheWidth: 1200,
                               ),
-                      ),
-                    ),
-                  ),
-
-                  // Left arrow
-                  Positioned(
-                    left: 8,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: _CircleArrowButton(
-                        icon: Icons.chevron_left_rounded,
-                        onTap: onPrevBhk,
-                      ),
-                    ),
-                  ),
-
-                  // Right arrow
-                  Positioned(
-                    right: 8,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: _CircleArrowButton(
-                        icon: Icons.chevron_right_rounded,
-                        onTap: onNextBhk,
-                      ),
+                              errorWidget: (context, url, error) => Image.asset(
+                                previewImage,
+                                fit: BoxFit.contain,
+                                cacheWidth: 1200,
+                              ),
+                            )
+                          : Image.asset(
+                              bhkConfig.imageAsset,
+                              fit: BoxFit.contain,
+                              cacheWidth: 1200,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Image.asset(
+                                    previewImage,
+                                    fit: BoxFit.contain,
+                                    cacheWidth: 1200,
+                                  ),
+                            ),
                     ),
                   ),
 
@@ -620,6 +715,7 @@ class _CalculateStep1Content extends StatelessWidget {
                         context,
                         bhkConfig.imageAsset,
                         bhkConfig.title,
+                        fallbackImage: previewImage,
                       ),
                       child: Container(
                         padding: const EdgeInsets.all(5),
@@ -820,64 +916,98 @@ class _CalculateStep1Content extends StatelessWidget {
     BuildContext context,
     String imagePath,
     String title,
+    {
+      required String fallbackImage,
+    }
   ) {
-    showDialog<void>(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (ctx) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.topRight,
-                child: IconButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  icon: const Icon(Icons.close, color: Colors.white, size: 28),
-                ),
-              ),
-              Flexible(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: InteractiveViewer(
-                    maxScale: 4.0,
-                    child:
-                        imagePath.startsWith('http://') ||
-                            imagePath.startsWith('https://')
-                        ? CachedNetworkImage(
-                            imageUrl: imagePath,
-                            fit: BoxFit.contain,
-                            placeholder: (context, url) => const Center(
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                              ),
-                            ),
-                            errorWidget: (context, url, error) => Image.asset(
-                              AppAssets.floorplanSample,
-                              fit: BoxFit.contain,
-                            ),
-                          )
-                        : Image.asset(imagePath, fit: BoxFit.contain),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: GoogleFonts.urbanist(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    _showEstimatorImagePreview(
+      context,
+      imagePath,
+      title,
+      fallbackImage: fallbackImage,
     );
   }
+}
+
+String _bhkPreviewAsset(String bhk) {
+  return switch (bhk) {
+    '1BHK' => AppAssets.floorplanBhk1,
+    '2BHK' => AppAssets.floorplanBhk2,
+    '3BHK' => AppAssets.floorplanBhk3,
+    '4BHK' => AppAssets.floorplanBhk4,
+    '5BHK' => AppAssets.floorplanBhk5,
+    _ => AppAssets.floorplanSample,
+  };
+}
+
+void _showEstimatorImagePreview(
+  BuildContext context,
+  String imagePath,
+  String title, {
+  required String fallbackImage,
+}) {
+  final isRemote =
+      imagePath.startsWith('http://') || imagePath.startsWith('https://');
+  showDialog<void>(
+    context: context,
+    barrierColor: Colors.black87,
+    builder: (dialogContext) => Dialog(
+      key: const ValueKey('estimator-image-preview-dialog'),
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.topRight,
+            child: IconButton(
+              tooltip: 'Close image preview',
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              icon: const Icon(Icons.close, color: Colors.white, size: 28),
+            ),
+          ),
+          Flexible(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: InteractiveViewer(
+                maxScale: 4.0,
+                child: isRemote
+                    ? CachedNetworkImage(
+                        imageUrl: imagePath,
+                        cacheManager: FirebaseImageCacheManager.instance,
+                        fit: BoxFit.contain,
+                        fadeInDuration: Duration.zero,
+                        memCacheWidth: 1200,
+                        placeholder: (context, url) => Image.asset(
+                          fallbackImage,
+                          fit: BoxFit.contain,
+                          cacheWidth: 1200,
+                        ),
+                        errorWidget: (context, url, error) =>
+                            Image.asset(fallbackImage, fit: BoxFit.contain),
+                      )
+                    : Image.asset(
+                        imagePath,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) =>
+                            Image.asset(fallbackImage, fit: BoxFit.contain),
+                      ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: GoogleFonts.urbanist(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -1123,8 +1253,18 @@ class _PackageCarouselCardState extends State<_PackageCarouselCard> {
                     onPageChanged: (index) {
                       setState(() => _currentIndex = index);
                     },
-                    itemBuilder: (context, index) =>
-                        widget.imageBuilder(images[index]),
+                    itemBuilder: (context, index) => GestureDetector(
+                      key: ValueKey(
+                        'package-carousel-image-${widget.package.id}-$index',
+                      ),
+                      onTap: () => _showEstimatorImagePreview(
+                        context,
+                        images[index],
+                        widget.package.title,
+                        fallbackImage: AppAssets.livingRoomImage,
+                      ),
+                      child: widget.imageBuilder(images[index]),
+                    ),
                   ),
                 ],
               ),
@@ -1227,35 +1367,6 @@ class _SectionTitle extends StatelessWidget {
 }
 
 // -----------------------------------------------------------------------------
-// Circular Arrow Navigation Button
-// -----------------------------------------------------------------------------
-class _CircleArrowButton extends StatelessWidget {
-  const _CircleArrowButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: const CircleBorder(),
-      elevation: 2,
-      shadowColor: const Color(0x33000000),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: 28,
-          height: 28,
-          child: Icon(icon, size: 19, color: const Color(0xFF64748B)),
-        ),
-      ),
-    );
-  }
-}
-
-// -----------------------------------------------------------------------------
 // Purpose Chip
 // -----------------------------------------------------------------------------
 class _PurposeChip extends StatelessWidget {
@@ -1309,14 +1420,14 @@ class _MyQuotesTabContent extends StatefulWidget {
     required this.quotes,
     required this.onDeleteQuote,
     required this.onQuoteTap,
-    required this.onCreateNewQuoteTap,
+    required this.onOpenBasicPackage,
     required this.onAddProductsTap,
   });
 
   final List<EstimatorQuote> quotes;
   final ValueChanged<String> onDeleteQuote;
   final ValueChanged<EstimatorQuote> onQuoteTap;
-  final VoidCallback onCreateNewQuoteTap;
+  final VoidCallback onOpenBasicPackage;
   final VoidCallback onAddProductsTap;
 
   @override
@@ -1324,79 +1435,11 @@ class _MyQuotesTabContent extends StatefulWidget {
 }
 
 class _MyQuotesTabContentState extends State<_MyQuotesTabContent> {
-  String _query = '';
-  String _bhkFilter = 'All';
   final Set<String> _selectedQuoteIds = {};
-
-  List<EstimatorQuote> get _filteredQuotes => widget.quotes.where((quote) {
-    final normalizedQuery = _query.trim().toLowerCase();
-    final matchesQuery =
-        normalizedQuery.isEmpty ||
-        quote.quoteName.toLowerCase().contains(normalizedQuery) ||
-        quote.bhk.toLowerCase().contains(normalizedQuery) ||
-        quote.packageTitle.toLowerCase().contains(normalizedQuery) ||
-        quote.purpose.toLowerCase().contains(normalizedQuery) ||
-        quote.itemsSummary.toLowerCase().contains(normalizedQuery);
-    final matchesBhk = _bhkFilter == 'All' || quote.bhk == _bhkFilter;
-    return matchesQuery && matchesBhk;
-  }).toList();
 
   List<EstimatorQuote> get _selectedQuotes => widget.quotes
       .where((quote) => _selectedQuoteIds.contains(quote.id))
       .toList();
-
-  Future<void> _showFilters() async {
-    final bhkOptions = [
-      'All',
-      ...widget.quotes.map((quote) => quote.bhk).toSet().toList()..sort(),
-    ];
-    final selectedFilter = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.white,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Filter by configuration',
-                style: GoogleFonts.urbanist(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF1E293B),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: bhkOptions.map((option) {
-                  final selected = option == _bhkFilter;
-                  return ChoiceChip(
-                    label: Text(option),
-                    selected: selected,
-                    onSelected: (_) => Navigator.of(context).pop(option),
-                    selectedColor: AppColors.accentLight,
-                    labelStyle: GoogleFonts.urbanist(
-                      fontWeight: FontWeight.w600,
-                      color: selected
-                          ? AppColors.primary
-                          : const Color(0xFF475569),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (selectedFilter != null && mounted) {
-      setState(() => _bhkFilter = selectedFilter);
-    }
-  }
 
   void _toggleSelection(EstimatorQuote quote) {
     setState(() {
@@ -1498,133 +1541,25 @@ class _MyQuotesTabContentState extends State<_MyQuotesTabContent> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredQuotes = _filteredQuotes;
     final selectedQuotes = _selectedQuotes;
 
     return Stack(
       children: [
         Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 46,
-                      child: TextField(
-                        key: const ValueKey('saved-quotes-search'),
-                        onChanged: (value) => setState(() => _query = value),
-                        textInputAction: TextInputAction.search,
-                        style: GoogleFonts.urbanist(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF1E293B),
-                        ),
-                        decoration: InputDecoration(
-                          hintText: 'Search saved quotes',
-                          hintStyle: GoogleFonts.urbanist(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: const Color(0xFF94A3B8),
-                          ),
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
-                            size: 21,
-                            color: Color(0xFF94A3B8),
-                          ),
-                          isDense: true,
-                          filled: true,
-                          fillColor: Colors.white,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 11,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                              width: 1.2,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                              width: 1.2,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: AppColors.primary,
-                              width: 1.4,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 46,
-                    height: 46,
-                    child: OutlinedButton(
-                      onPressed: _showFilters,
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        foregroundColor: const Color(0xFF475569),
-                        side: const BorderSide(
-                          color: Color(0xFFE2E8F0),
-                          width: 1.2,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.filter_list_rounded,
-                        size: 22,
-                        color: Color(0xFF475569),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
             Expanded(
               child: widget.quotes.isEmpty
                   ? _emptyQuotes()
-                  : filteredQuotes.isEmpty
-                  ? Column(
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: Text(
-                              'No quotes match your search.',
-                              style: GoogleFonts.urbanist(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF64748B),
-                              ),
-                            ),
-                          ),
-                        ),
-                        _generateAllPackagesButton(),
-                        if (selectedQuotes.isNotEmpty)
-                          _selectionSummary(selectedQuotes),
-                        const SizedBox(height: 4),
-                      ],
-                    )
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
                       children: [
                         for (
                           var index = 0;
-                          index < filteredQuotes.length;
+                          index < widget.quotes.length;
                           index++
                         ) ...[
                           if (index > 0) const SizedBox(height: 14),
-                          _quoteCard(filteredQuotes[index]),
+                          _quoteCard(widget.quotes[index]),
                         ],
                         _generateAllPackagesButton(),
                         if (selectedQuotes.isNotEmpty)
@@ -1682,7 +1617,7 @@ class _MyQuotesTabContentState extends State<_MyQuotesTabContent> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Configure your flat, select a package, and calculate to save interior estimates.',
+              'Choose a package to browse products. Your saved quotes will appear here.',
               textAlign: TextAlign.center,
               style: GoogleFonts.urbanist(
                 fontSize: 14,
@@ -1690,25 +1625,56 @@ class _MyQuotesTabContentState extends State<_MyQuotesTabContent> {
               ),
             ),
             const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: widget.onCreateNewQuoteTap,
-              icon: const Icon(Icons.calculate_rounded, size: 19),
-              label: Text(
-                'Calculate Cost Now',
-                style: GoogleFonts.urbanist(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+            InkWell(
+              key: const ValueKey('my-quotes-basic-package'),
+              onTap: widget.onOpenBasicPackage,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
+                  horizontal: 16,
+                  vertical: 14,
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7F2),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFFD4B8)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.home_work_outlined,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Basic Package',
+                            style: GoogleFonts.urbanist(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF1E293B),
+                            ),
+                          ),
+                          Text(
+                            'Tap to view products',
+                            style: GoogleFonts.urbanist(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1771,7 +1737,9 @@ class _MyQuotesTabContentState extends State<_MyQuotesTabContent> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        quote.quoteName,
+                        quote.isProductQuote
+                            ? quote.displayName
+                            : quote.quoteName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.urbanist(
@@ -1783,7 +1751,9 @@ class _MyQuotesTabContentState extends State<_MyQuotesTabContent> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${quote.bhk} • ${quote.packageTitle}',
+                        quote.isProductQuote
+                            ? 'Added to ${quote.quoteName}'
+                            : '${quote.bhk} • ${quote.packageTitle}',
                         style: GoogleFonts.urbanist(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -2122,8 +2092,9 @@ class _PackageRoomProductsScreen extends StatefulWidget {
   final PackageConfig package;
   final List<PackageConfig> packages;
   final ValueChanged<Product> onProductTap;
-  final Future<void> Function(Product product, int quantity) onAddToQuote;
-  final void Function(Product product, int quantity) onAddToCart;
+  final Future<void> Function(Product product, int quantity, String quoteName)
+  onAddToQuote;
+  final Future<void> Function(Product product, int quantity) onAddToCart;
 
   @override
   State<_PackageRoomProductsScreen> createState() =>
@@ -2399,7 +2370,7 @@ class _PackageRoomCategorySelector extends StatelessWidget {
   }
 }
 
-class _ProductsTabContent extends StatefulWidget {
+class _ProductsTabContent extends ConsumerStatefulWidget {
   const _ProductsTabContent({
     required this.selectedPackageId,
     required this.packages,
@@ -2416,15 +2387,17 @@ class _ProductsTabContent extends StatefulWidget {
   final String? roomCategory;
   final ValueChanged<String> onPackageSelected;
   final ValueChanged<Product> onProductTap;
-  final Future<void> Function(Product product, int quantity) onAddToQuote;
-  final void Function(Product product, int quantity) onAddToCart;
+  final Future<void> Function(Product product, int quantity, String quoteName)
+  onAddToQuote;
+  final Future<void> Function(Product product, int quantity) onAddToCart;
   final VoidCallback onSelectPackage;
 
   @override
-  State<_ProductsTabContent> createState() => _ProductsTabContentState();
+  ConsumerState<_ProductsTabContent> createState() =>
+      _ProductsTabContentState();
 }
 
-class _ProductsTabContentState extends State<_ProductsTabContent> {
+class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
   static const _roomProductCategories = <String, Set<String>>{
     'Hall': {'tv unit', 'sofa', 'center table'},
     'Kitchen': {'kitchen cabinet', 'dinning table', 'dining table'},
@@ -2439,10 +2412,10 @@ class _ProductsTabContentState extends State<_ProductsTabContent> {
     'Others': {'temple', 'chair', 'table', 'lamp', 'cupboard'},
   };
 
-  String _query = '';
   String _selectedCategory = 'All Items';
   late String _packageFilter;
   final Map<String, int> _quantities = {};
+  final Map<String, int> _cartQuantities = {};
   final Map<String, int> _quoteQuantities = {};
   final Map<String, String> _dimensionValues = {};
   final Set<String> _comparedProductIds = {};
@@ -2642,10 +2615,6 @@ class _ProductsTabContentState extends State<_ProductsTabContent> {
   }
 
   List<Product> get _products => _allProducts.where((product) {
-    final matchesQuery =
-        _query.trim().isEmpty ||
-        product.name.toLowerCase().contains(_query.trim().toLowerCase()) ||
-        product.category.toLowerCase().contains(_query.trim().toLowerCase());
     final matchesCategory =
         _selectedCategory == 'All Items' ||
         product.category.toLowerCase() == _selectedCategory.toLowerCase();
@@ -2656,13 +2625,13 @@ class _ProductsTabContentState extends State<_ProductsTabContent> {
     final matchesRoom =
         roomCategories == null ||
         roomCategories.contains(product.category.toLowerCase().trim());
-    return matchesQuery && matchesCategory && matchesPackage && matchesRoom;
+    return matchesCategory && matchesPackage && matchesRoom;
   }).toList();
 
   double get _currentEstimateTotal {
     var total = 0.0;
     for (final product in _allProducts) {
-      final qty = _quoteQuantities[product.id] ?? 0;
+      final qty = _cartQuantities[product.id] ?? 0;
       if (qty == 0) continue;
       total += product.price * qty;
     }
@@ -2742,6 +2711,9 @@ class _ProductsTabContentState extends State<_ProductsTabContent> {
   @override
   Widget build(BuildContext context) {
     final products = _products;
+    final quoteTargets = estimatorQuoteTargets(
+      ref.watch(estimatorViewModelProvider).savedQuotes,
+    );
     const categories = [
       'All Items',
       'TV Unit',
@@ -2771,100 +2743,6 @@ class _ProductsTabContentState extends State<_ProductsTabContent> {
             key: const ValueKey('estimator-products-scroll'),
             padding: EdgeInsets.zero,
             children: [
-              if (widget.roomCategory == null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 46,
-                          child: TextField(
-                            key: const ValueKey('estimator-products-search'),
-                            onChanged: (value) =>
-                                setState(() => _query = value),
-                            textInputAction: TextInputAction.search,
-                            style: GoogleFonts.urbanist(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF1E293B),
-                            ),
-                            decoration: InputDecoration(
-                              hintText: 'Search products...',
-                              hintStyle: GoogleFonts.urbanist(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: const Color(0xFF94A3B8),
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.search_rounded,
-                                size: 21,
-                                color: Color(0xFF94A3B8),
-                              ),
-                              isDense: true,
-                              filled: true,
-                              fillColor: Colors.white,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 11,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(
-                                  color: Color(0xFFE2E8F0),
-                                  width: 1.2,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(
-                                  color: Color(0xFFE2E8F0),
-                                  width: 1.2,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(
-                                  color: AppColors.primary,
-                                  width: 1.4,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      SizedBox(
-                        width: 46,
-                        height: 46,
-                        child: OutlinedButton(
-                          key: const ValueKey('estimator-products-filter'),
-                          onPressed: () => setState(() {
-                            _selectedCategory = 'All Items';
-                            _packageFilter = widget.roomCategory == null
-                                ? 'All Packages'
-                                : widget.selectedPackageId;
-                          }),
-                          style: OutlinedButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            foregroundColor: const Color(0xFF475569),
-                            side: const BorderSide(
-                              color: Color(0xFFE2E8F0),
-                              width: 1.2,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.tune_rounded,
-                            size: 22,
-                            color: Color(0xFF475569),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               if (widget.roomCategory == null) ...[
                 // Row 1: Package Filters
                 SizedBox(
@@ -2978,23 +2856,17 @@ class _ProductsTabContentState extends State<_ProductsTabContent> {
                       package: _packageForProduct(product),
                       quantity: quantity,
                       quoteQuantity: quoteQuantity,
+                      quoteTargets: quoteTargets,
                       dimensionValue:
                           _dimensionValues[product.id] ??
                           _dimensionValue(product.dimensions),
                       isCompared: isCompared,
                       onTap: () => widget.onProductTap(product),
-                      onQuantityChanged: (value) => setState(() {
-                        _quantities[product.id] = value;
-                        if (_quoteQuantities[product.id] != null &&
-                            _quoteQuantities[product.id]! > 0) {
-                          _quoteQuantities[product.id] = value;
-                        }
-                      }),
                       onDimensionChanged: (value) => setState(() {
                         _dimensionValues[product.id] = value;
                       }),
                       onCompare: () => _openProductPackageComparison(product),
-                      onAddToQuote: () {
+                      onAddToQuote: (quoteTarget) {
                         final dimensionValue =
                             _dimensionValues[product.id] ??
                             _dimensionValue(product.dimensions);
@@ -3008,13 +2880,18 @@ class _ProductsTabContentState extends State<_ProductsTabContent> {
                                 '(${_dimensionLabel(product.dimensions)}) $dimensionValue',
                           ),
                           quantity,
+                          quoteTarget.name,
                         );
                       },
-                      onAddToCart: () {
+                      onAddToCart: () async {
                         final dimensionValue =
                             _dimensionValues[product.id] ??
                             _dimensionValue(product.dimensions);
-                        widget.onAddToCart(
+                        setState(() {
+                          _cartQuantities[product.id] =
+                              (_cartQuantities[product.id] ?? 0) + quantity;
+                        });
+                        await widget.onAddToCart(
                           product.copyWith(
                             dimensions:
                                 '(${_dimensionLabel(product.dimensions)}) $dimensionValue',
@@ -3172,10 +3049,10 @@ class _EstimatorProductCard extends StatefulWidget {
     required this.package,
     required this.quantity,
     required this.quoteQuantity,
+    required this.quoteTargets,
     required this.dimensionValue,
     required this.isCompared,
     required this.onTap,
-    required this.onQuantityChanged,
     required this.onDimensionChanged,
     required this.onCompare,
     required this.onAddToQuote,
@@ -3186,13 +3063,13 @@ class _EstimatorProductCard extends StatefulWidget {
   final PackageConfig package;
   final int quantity;
   final int quoteQuantity;
+  final List<EstimatorQuoteTarget> quoteTargets;
   final String dimensionValue;
   final bool isCompared;
   final VoidCallback onTap;
-  final ValueChanged<int> onQuantityChanged;
   final ValueChanged<String> onDimensionChanged;
   final VoidCallback onCompare;
-  final VoidCallback onAddToQuote;
+  final ValueChanged<EstimatorQuoteTarget> onAddToQuote;
   final VoidCallback onAddToCart;
 
   @override
@@ -3699,12 +3576,12 @@ class _EstimatorProductCardState extends State<_EstimatorProductCard> {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    // Dimensions and quantity controls
+                    // Dimensions control
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Flexible(
-                          child: _DimensionControl(
+                        Expanded(
+                          child: DimensionControl(
                             key: ValueKey(
                               'estimator-product-dimensions-${product.id}',
                             ),
@@ -3727,14 +3604,6 @@ class _EstimatorProductCardState extends State<_EstimatorProductCard> {
                               });
                             },
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        _QuantityControl(
-                          key: ValueKey(
-                            'estimator-product-quantity-${product.id}',
-                          ),
-                          quantity: quantity,
-                          onChanged: widget.onQuantityChanged,
                         ),
                       ],
                     ),
@@ -3785,44 +3654,54 @@ class _EstimatorProductCardState extends State<_EstimatorProductCard> {
               Expanded(
                 child: SizedBox(
                   height: 38,
-                  child: OutlinedButton(
-                    onPressed: widget.onAddToQuote,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.primary,
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(
-                        color: Color(0xFFFFD4B8),
-                        width: 1.2,
-                      ),
+                  child: PopupMenuButton<EstimatorQuoteTarget>(
+                    tooltip: 'Choose a quote',
+                    padding: EdgeInsets.zero,
+                    onSelected: widget.onAddToQuote,
+                    itemBuilder: (context) => widget.quoteTargets
+                        .map(
+                          (target) => PopupMenuItem(
+                            value: target,
+                            child: Text(target.name),
+                          ),
+                        )
+                        .toList(),
+                    child: Container(
+                      width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      shape: RoundedRectangleBorder(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(
+                          color: const Color(0xFFFFD4B8),
+                          width: 1.2,
+                        ),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            quoteQuantity > 0
-                                ? 'Added ($quoteQuantity)'
-                                : 'Add to Quote',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.urbanist(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              quoteQuantity > 0
+                                  ? 'Added ($quoteQuantity)'
+                                  : 'Add to Quote',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.urbanist(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 2),
-                        const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 17,
-                          color: AppColors.primary,
-                        ),
-                      ],
+                          const SizedBox(width: 2),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 17,
+                            color: AppColors.primary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -3874,388 +3753,6 @@ String _dimensionLabel(String dimensions) {
 String _dimensionValue(String dimensions) {
   final match = RegExp(r'^\((.*?)\)\s*(.*)$').firstMatch(dimensions);
   return match?.group(2) ?? dimensions;
-}
-
-class _DimensionControl extends StatelessWidget {
-  const _DimensionControl({
-    super.key,
-    required this.label,
-    required this.controller,
-    required this.onSwap,
-    required this.onChanged,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final VoidCallback onSwap;
-  final ValueChanged<String> onChanged;
-
-  Future<void> _showDimensionDialog(BuildContext context) async {
-    final parts = controller.text.split(RegExp(r'\s*[×xX]\s*'));
-    final heightFirst = label.trimLeft().toUpperCase().startsWith('H');
-    final firstLabel = heightFirst ? 'Height' : 'Length';
-    final secondLabel = heightFirst ? 'Length' : 'Height';
-    final updatedValue = await showDialog<String>(
-      context: context,
-      builder: (_) => _DimensionEditDialog(
-        firstValue: parts.isNotEmpty ? parts.first : '',
-        secondValue: parts.length > 1 ? parts[1] : '',
-        firstLabel: firstLabel,
-        secondLabel: secondLabel,
-      ),
-    );
-    if (updatedValue == null) return;
-    controller.text = updatedValue;
-    onChanged(updatedValue);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 42,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            top: 5,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                onTap: () => _showDimensionDialog(context),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.only(left: 7, right: 2),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: const Color(0xFFCBD5E1),
-                      width: 1,
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          controller.text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.urbanist(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF334155),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(
-                        height: 20,
-                        child: VerticalDivider(
-                          width: 8,
-                          thickness: 1,
-                          color: Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 24,
-                        height: 26,
-                        child: IconButton(
-                          tooltip: 'Swap dimensions',
-                          onPressed: onSwap,
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(
-                            Icons.sync_rounded,
-                            size: 15,
-                            color: Color(0xFF475569),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 7,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              color: Colors.white,
-              child: Text(
-                '($label)',
-                style: GoogleFonts.urbanist(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF64748B),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DimensionEditDialog extends StatefulWidget {
-  const _DimensionEditDialog({
-    required this.firstValue,
-    required this.secondValue,
-    required this.firstLabel,
-    required this.secondLabel,
-  });
-
-  final String firstValue;
-  final String secondValue;
-  final String firstLabel;
-  final String secondLabel;
-
-  @override
-  State<_DimensionEditDialog> createState() => _DimensionEditDialogState();
-}
-
-class _DimensionEditDialogState extends State<_DimensionEditDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _firstController;
-  late final TextEditingController _secondController;
-
-  @override
-  void initState() {
-    super.initState();
-    _firstController = TextEditingController(text: widget.firstValue);
-    _secondController = TextEditingController(text: widget.secondValue);
-  }
-
-  @override
-  void dispose() {
-    _firstController.dispose();
-    _secondController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      key: const ValueKey('dimension-edit-dialog'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        key: const ValueKey('dimension-edit-dialog-content'),
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Edit Dimensions',
-                  style: GoogleFonts.urbanist(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF1E293B),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _dimensionInput(
-                  key: ValueKey(
-                    'dimension-${widget.firstLabel.toLowerCase()}-input',
-                  ),
-                  controller: _firstController,
-                  label: widget.firstLabel,
-                ),
-                const SizedBox(height: 10),
-                _dimensionInput(
-                  key: ValueKey(
-                    'dimension-${widget.secondLabel.toLowerCase()}-input',
-                  ),
-                  controller: _secondController,
-                  label: widget.secondLabel,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(
-                        'Cancel',
-                        style: GoogleFonts.urbanist(
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF64748B),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      key: const ValueKey('dimension-save-button'),
-                      onPressed: _save,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        'Save',
-                        style: GoogleFonts.urbanist(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _save() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    Navigator.of(
-      context,
-    ).pop('${_firstController.text.trim()} × ${_secondController.text.trim()}');
-  }
-
-  Widget _dimensionInput({
-    required Key key,
-    required TextEditingController controller,
-    required String label,
-  }) {
-    return TextFormField(
-      key: key,
-      controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      validator: (value) =>
-          value == null || value.trim().isEmpty ? 'Enter $label' : null,
-      style: GoogleFonts.urbanist(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        color: const Color(0xFF1E293B),
-      ),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: 'e.g. 8.5 ft',
-        isDense: true,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuantityControl extends StatelessWidget {
-  const _QuantityControl({
-    super.key,
-    required this.quantity,
-    required this.onChanged,
-  });
-
-  final int quantity;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 108,
-      height: 44,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            top: 5,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: const Color(0xFFCBD5E1), width: 1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  _QuantityButton(
-                    icon: Icons.remove,
-                    onTap: quantity > 1 ? () => onChanged(quantity - 1) : null,
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        '$quantity',
-                        style: GoogleFonts.urbanist(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF1E293B),
-                        ),
-                      ),
-                    ),
-                  ),
-                  _QuantityButton(
-                    icon: Icons.add,
-                    onTap: () => onChanged(quantity + 1),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 7,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              color: Colors.white,
-              child: Text(
-                'Qty',
-                style: GoogleFonts.urbanist(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF64748B),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuantityButton extends StatelessWidget {
-  const _QuantityButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: Icon(
-          icon,
-          size: 15,
-          color: onTap != null
-              ? const Color(0xFF475569)
-              : const Color(0xFFCBD5E1),
-        ),
-      ),
-    );
-  }
 }
 
 // -----------------------------------------------------------------------------

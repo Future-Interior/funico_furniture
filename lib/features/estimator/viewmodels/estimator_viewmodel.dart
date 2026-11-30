@@ -259,12 +259,29 @@ class EstimatorViewModel extends Notifier<EstimatorState> {
     return estimate;
   }
 
-  Future<void> addProductToQuote(Product product, int quantity) async {
+  Future<void> addProductToQuote(
+    Product product,
+    int quantity, {
+    String? quoteName,
+  }) async {
     if (quantity <= 0) {
       throw ArgumentError.value(quantity, 'quantity', 'Must be greater than 0');
     }
 
     final savedQuotes = await _repository.loadSavedQuotes();
+    if (quoteName != null) {
+      await _repository.saveProductQuotes([
+        _createProductQuote(
+          product.name,
+          product.price * quantity,
+          quoteName: quoteName,
+        ),
+      ]);
+      final updatedQuotes = await _repository.loadSavedQuotes();
+      state = state.copyWith(savedQuotes: updatedQuotes);
+      return;
+    }
+
     EstimatorQuote? legacyProductQuote;
     for (final quote in savedQuotes) {
       if (quote.id == EstimatorQuote.productQuoteId) {
@@ -303,14 +320,15 @@ class EstimatorViewModel extends Notifier<EstimatorState> {
   EstimatorQuote _createProductQuote(
     String productName,
     double total, {
+    String? quoteName,
     DateTime? createdAt,
   }) {
     final now = DateTime.now();
-    final id =
+    final quoteId =
         '${EstimatorQuote.productQuoteIdPrefix}${now.microsecondsSinceEpoch}_${_productQuoteSequence++}';
     return EstimatorQuote(
-      id: id,
-      quoteName: productName,
+      id: quoteId,
+      quoteName: quoteName ?? productName,
       bhk: '',
       purpose: '',
       packageTitle: '',

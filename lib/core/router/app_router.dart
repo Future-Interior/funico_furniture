@@ -41,6 +41,7 @@ import '../../features/checkout/views/choose_shipping_screen.dart';
 import '../../features/checkout/views/payment_methods_screen.dart';
 import '../../features/checkout/views/enter_pin_screen.dart';
 import '../../shared/models/address.dart';
+import '../../shared/models/cart_item.dart';
 import '../../shared/models/product.dart';
 import '../services/pin_session.dart';
 
@@ -327,7 +328,11 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.checkout,
-      builder: (context, state) => const CheckoutScreen(),
+      builder: (context, state) => CheckoutScreen(
+        checkoutItems: state.extra is List<CartItem>
+            ? state.extra as List<CartItem>
+            : null,
+      ),
     ),
     GoRoute(
       path: AppRoutes.shippingAddress,
@@ -339,11 +344,19 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.paymentMethods,
-      builder: (context, state) => const PaymentMethodsScreen(),
+      builder: (context, state) => PaymentMethodsScreen(
+        checkoutItems: state.extra is List<CartItem>
+            ? state.extra as List<CartItem>
+            : null,
+      ),
     ),
     GoRoute(
       path: AppRoutes.checkoutPin,
-      builder: (context, state) => const CheckoutEnterPinScreen(),
+      builder: (context, state) => CheckoutEnterPinScreen(
+        checkoutItems: state.extra is List<CartItem>
+            ? state.extra as List<CartItem>
+            : null,
+      ),
     ),
   ],
 );

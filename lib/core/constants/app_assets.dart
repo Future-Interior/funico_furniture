@@ -67,6 +67,11 @@ class AppAssets {
   static const apple = '$_icons/apple.png';
 
   // Estimator
+  static const floorplanBhk1 = '$_images/estimator/1BHK.webp';
+  static const floorplanBhk2 = '$_images/estimator/2BHK.webp';
+  static const floorplanBhk3 = '$_images/estimator/3BHK.webp';
+  static const floorplanBhk4 = '$_images/estimator/4BHK.webp';
+  static const floorplanBhk5 = '$_images/estimator/5BHK.webp';
   static const floorplan1Bhk = '$_images/floorplan_1bhk_hd.png';
   static const floorplanSample = '$_images/floorplan_sample.png';
   static const pkgBasic = '$_images/pkg_basic.png';
