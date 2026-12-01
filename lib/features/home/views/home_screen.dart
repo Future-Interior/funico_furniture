@@ -191,6 +191,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         userName: userName,
         userPhoto: userPhoto,
         userEmail: user?.email,
+        showAddItem: userProfile?.role.isStaff == true,
         onProfileTap: () => context.push(AppRoutes.profile),
         onHelpTap: () => context.push(AppRoutes.helpCenter),
         onWishlistTap: () => context.push(AppRoutes.wishlist),
@@ -199,6 +200,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onSpecialOffersTap: () => context.push(AppRoutes.specialOffers),
         onCategoriesTap: () =>
             context.push(AppRoutes.categoryProducts, extra: 'All'),
+        onAddItemTap: () => context.push(AppRoutes.addItem),
         onLogoutTap: _confirmLogout,
       ),
       body: SafeArea(
@@ -220,6 +222,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                       sliver: SliverToBoxAdapter(
                         child: _BrandTopBar(
+                          onMenuTap: () {
+                            unawaited(
+                              ref
+                                  .read(profileViewModelProvider.notifier)
+                                  .refreshProfile(),
+                            );
+                          },
                           onSearchTap: () => context.push(AppRoutes.search),
                           onNotificationsTap: () =>
                               context.push(AppRoutes.notifications),
@@ -524,11 +533,13 @@ class _HouseIconPainter extends CustomPainter {
 
 class _BrandTopBar extends StatelessWidget {
   const _BrandTopBar({
+    required this.onMenuTap,
     required this.onSearchTap,
     required this.onNotificationsTap,
     required this.onMoreTap,
   });
 
+  final VoidCallback onMenuTap;
   final VoidCallback onSearchTap;
   final VoidCallback onNotificationsTap;
   final void Function(String) onMoreTap;
@@ -547,7 +558,10 @@ class _BrandTopBar extends StatelessWidget {
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
             tooltip: 'Navigation Menu',
-            onPressed: () => Scaffold.of(drawerContext).openDrawer(),
+            onPressed: () {
+              onMenuTap();
+              Scaffold.of(drawerContext).openDrawer();
+            },
           ),
         ),
         const SizedBox(width: 4),
@@ -1116,6 +1130,7 @@ class _HomeDrawer extends StatelessWidget {
     required this.userName,
     required this.userPhoto,
     required this.userEmail,
+    required this.showAddItem,
     required this.onProfileTap,
     required this.onHelpTap,
     required this.onWishlistTap,
@@ -1123,12 +1138,14 @@ class _HomeDrawer extends StatelessWidget {
     required this.onCartTap,
     required this.onSpecialOffersTap,
     required this.onCategoriesTap,
+    required this.onAddItemTap,
     required this.onLogoutTap,
   });
 
   final String userName;
   final String? userPhoto;
   final String? userEmail;
+  final bool showAddItem;
   final VoidCallback onProfileTap;
   final VoidCallback onHelpTap;
   final VoidCallback onWishlistTap;
@@ -1136,6 +1153,7 @@ class _HomeDrawer extends StatelessWidget {
   final VoidCallback onCartTap;
   final VoidCallback onSpecialOffersTap;
   final VoidCallback onCategoriesTap;
+  final VoidCallback onAddItemTap;
   final VoidCallback onLogoutTap;
 
   Widget _buildAvatar(BuildContext context) {
@@ -1607,6 +1625,25 @@ class _HomeDrawer extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 18),
+
+                    if (showAddItem) ...[
+                      const _SectionHeader(title: 'ADMIN TOOLS'),
+                      _GroupedCard(
+                        children: [
+                          _SettingsTile(
+                            icon: Icons.playlist_add_rounded,
+                            iconColor: AppColors.primary,
+                            iconBg: const Color(0xFFFFF2E8),
+                            title: 'Add Item',
+                            onTap: () {
+                              Navigator.pop(context);
+                              onAddItemTap();
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                    ],
 
                     // PREFERENCES Section
                     const _SectionHeader(title: 'PREFERENCES'),

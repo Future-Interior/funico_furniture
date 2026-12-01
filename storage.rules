@@ -2,12 +2,28 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    match /packages/{allPaths=**} {
-      allow read: if true;
-      allow write: if true;
+    function isStaff() {
+      return request.auth != null
+        && firestore.get(
+          /databases/(default)/documents/staff/$(request.auth.uid)
+        ).data.role in ['admin', 'superadmin'];
     }
-    match /{allPaths=**} {
+
+    match /estimator_products/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isStaff()
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow delete: if isStaff();
+    }
+
+    match /packages/{allPaths=**} {
       allow read, write: if true;
+    }
+
+    match /{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
     }
   }
 }

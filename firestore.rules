@@ -2,11 +2,51 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isStaff() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role
+          in ['admin', 'superadmin'];
+    }
+
+    match /estimator_products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
     match /estimator_packages/{packageId} {
       allow read, write: if true;
     }
-    match /{document=**} {
-      allow read, write: if true;
+
+    match /customers/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isStaff());
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'customer';
+      allow update: if signedIn()
+        && (request.auth.uid == userId || isStaff())
+        && request.resource.data.role == resource.data.role;
+      allow delete: if isStaff();
+    }
+
+    match /vendors/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isStaff());
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'vendor';
+      allow update: if signedIn()
+        && (request.auth.uid == userId || isStaff())
+        && request.resource.data.role == resource.data.role;
+      allow delete: if isStaff();
+    }
+
+    match /staff/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isStaff());
+      allow write: if isStaff();
     }
   }
 }

@@ -7,14 +7,152 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../shared/models/product.dart';
 import '../models/estimator_model.dart';
+
+class EstimatorProductImageUpload {
+  const EstimatorProductImageUpload({
+    required this.fileName,
+    required this.label,
+    required this.bytes,
+  });
+
+  final String fileName;
+  final String label;
+  final Uint8List bytes;
+}
 
 class EstimatorRepository {
   static const _quotesKey = 'saved_interior_quotes_cache';
 
-  /// Fetches package configs from Firestore `estimator_packages` collection.
-  /// If Firestore is empty, attempts to dynamically load images from Firebase Storage `packages/`
-  /// and seeds Firestore for subsequent loads.
+  Stream<List<Product>> watchEstimatorProducts() async* {
+    if (!Firebase.apps.any((app) => app.name == '[DEFAULT]')) {
+      yield List<Product>.from(Product.estimatorProducts);
+      return;
+    }
+
+    try {
+      final snapshots = FirebaseFirestore.instance
+          .collection('estimator_products')
+          .snapshots();
+
+      await for (final snapshot in snapshots) {
+        final docs = snapshot.docs
+            .where((doc) => doc.data()['active'] != false)
+            .toList();
+        docs.sort((a, b) {
+          final orderA = (a.data()['order'] as num?)?.toInt() ?? 999;
+          final orderB = (b.data()['order'] as num?)?.toInt() ?? 999;
+          final orderComparison = orderA.compareTo(orderB);
+          return orderComparison != 0
+              ? orderComparison
+              : a.data()['name'].toString().compareTo(
+                  b.data()['name'].toString(),
+                );
+        });
+
+        final productsById = <String, Product>{
+          for (final product in Product.estimatorProducts) product.id: product,
+        };
+        for (final doc in docs) {
+          productsById[doc.id] = Product.fromMap(doc.data(), id: doc.id);
+        }
+        yield productsById.values.toList();
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Failed to watch estimator products: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      yield List<Product>.from(Product.estimatorProducts);
+    }
+  }
+
+  Future<Product> createEstimatorProduct({
+    required Product product,
+    required List<EstimatorProductImageUpload> images,
+  }) async {
+    if (images.isEmpty) {
+      throw ArgumentError('At least one product image is required.');
+    }
+
+    final collection = FirebaseFirestore.instance.collection(
+      'estimator_products',
+    );
+    final document = collection.doc();
+    final uploadedReferences = <Reference>[];
+
+    try {
+      final imageUrls = <String>[];
+      for (var index = 0; index < images.length; index++) {
+        final image = images[index];
+        final extension = _imageExtension(image.fileName);
+        final safePackage = _safeStorageSegment(product.packageId);
+        final safeCategory = _safeStorageSegment(product.category);
+        final safeLabel = _safeStorageSegment(image.label);
+        final reference = FirebaseStorage.instance.ref().child(
+          'estimator_products/$safePackage/$safeCategory/'
+          '${document.id}/${safeLabel}_${index + 1}.$extension',
+        );
+        uploadedReferences.add(reference);
+        await reference.putData(
+          image.bytes,
+          SettableMetadata(contentType: _imageContentType(extension)),
+        );
+        imageUrls.add(await reference.getDownloadURL());
+      }
+
+      final savedProduct = product.copyWith(
+        id: document.id,
+        image: imageUrls.first,
+        images: imageUrls,
+        imageLabels: images.map((image) => image.label).toList(),
+      );
+      await document.set({
+        ...savedProduct.toMap(),
+        'active': true,
+        'order': DateTime.now().millisecondsSinceEpoch,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return savedProduct;
+    } catch (error) {
+      for (final reference in uploadedReferences) {
+        try {
+          await reference.delete();
+        } catch (cleanupError) {
+          debugPrint(
+            'Failed to clean up uploaded product image '
+            '${reference.fullPath}: $cleanupError',
+          );
+        }
+      }
+      rethrow;
+    }
+  }
+
+  String _safeStorageSegment(String value) => value
+      .trim()
+      .replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_')
+      .replaceAll(RegExp(r'_+'), '_');
+
+  String _imageExtension(String fileName) {
+    final dotIndex = fileName.lastIndexOf('.');
+    final extension = dotIndex == -1
+        ? 'jpg'
+        : fileName.substring(dotIndex + 1).toLowerCase();
+    return const {'jpg', 'jpeg', 'png', 'webp'}.contains(extension)
+        ? extension
+        : 'jpg';
+  }
+
+  String _imageContentType(String extension) {
+    return switch (extension) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => 'image/jpeg',
+    };
+  }
+
+  /// Fetches package configs from Firestore `estimator_packages` collection
+  /// and refreshes their images from Firebase Storage so new uploads appear.
   /// Falls back to [PackageConfig.allPackages] if offline or unavailable.
   Future<List<PackageConfig>> fetchPackages() async {
     try {
@@ -63,39 +201,36 @@ class EstimatorRepository {
         }
 
         if (results.isNotEmpty) {
-          // If Firestore has partial images (e.g. only 1BHK per category), fetch all images from Storage
-          if (results.any((package) => package.images.length < 20)) {
-            try {
-              final storagePackages = await _fetchPackagesFromStorageDirectly();
-              final storagePackagesById = {
-                for (final package in storagePackages)
-                  if (package.images.any(_isRemoteImage)) package.id: package,
-              };
+          try {
+            final storagePackages = await _fetchPackagesFromStorageDirectly();
+            final storagePackagesById = {
+              for (final package in storagePackages)
+                if (package.images.any(_isRemoteImage)) package.id: package,
+            };
 
-              final mergedPackages = results.map((package) {
-                final storagePackage = storagePackagesById[package.id];
-                if (storagePackage == null) return package;
+            final mergedPackages = results.map((package) {
+              final storagePackage = storagePackagesById[package.id];
+              if (storagePackage == null) return package;
 
-                final images = <String>{
-                  ...storagePackage.images,
-                  ...package.images.where(_isRemoteImage),
-                }.toList();
-                final updatedPackage = PackageConfig(
-                  id: package.id,
-                  title: package.title,
-                  ratePerSqFt: package.ratePerSqFt,
-                  imageAsset: images.first,
-                  images: images,
-                  description: package.description,
-                  order: package.order,
-                );
-                _seedPackageToFirestore(updatedPackage);
-                return updatedPackage;
-              }).toList();
-              return _withAllPackages(mergedPackages);
-            } catch (e) {
-              debugPrint('Storage package merge failed: $e');
-            }
+              final images = <String>{
+                ...storagePackage.images,
+                ...package.images.where(_isRemoteImage),
+              }.toList();
+              final updatedPackage = PackageConfig(
+                id: package.id,
+                title: package.title,
+                ratePerSqFt: package.ratePerSqFt,
+                imageAsset: images.first,
+                images: images,
+                description: package.description,
+                order: package.order,
+              );
+              _seedPackageToFirestore(updatedPackage);
+              return updatedPackage;
+            }).toList();
+            return _withAllPackages(mergedPackages);
+          } catch (e) {
+            debugPrint('Storage package merge failed: $e');
           }
           return _withAllPackages(results);
         }

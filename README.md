@@ -209,6 +209,18 @@ flutter build apk --release
 flutter build appbundle --release
 ```
 
+### Web deployment
+
+Refreshing the hosted URL only loads the latest version already deployed to
+Firebase; building locally does not publish it. Build and deploy the web app
+with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy_web.ps1
+```
+
+The script deploys Hosting only to the Firebase project configured for Funica.
+
 ## Testing
 
 ```powershell

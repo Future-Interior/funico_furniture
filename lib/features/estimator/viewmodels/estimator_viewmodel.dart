@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +16,7 @@ class EstimatorState {
   final String selectedPackageId;
   final Map<String, int> packageImageIndices;
   final List<EstimatorQuote> savedQuotes;
+  final List<Product> estimatorProducts;
   final EstimatorQuote? latestEstimate;
   final bool isLoading;
   final List<PackageConfig> packages;
@@ -35,6 +38,7 @@ class EstimatorState {
       'luxury': 0,
     },
     this.savedQuotes = const [],
+    this.estimatorProducts = Product.estimatorProducts,
     this.latestEstimate,
     this.isLoading = false,
     this.packages = const [],
@@ -75,6 +79,7 @@ class EstimatorState {
     String? selectedPackageId,
     Map<String, int>? packageImageIndices,
     List<EstimatorQuote>? savedQuotes,
+    List<Product>? estimatorProducts,
     EstimatorQuote? latestEstimate,
     bool? isLoading,
     List<PackageConfig>? packages,
@@ -90,6 +95,7 @@ class EstimatorState {
       selectedPackageId: selectedPackageId ?? this.selectedPackageId,
       packageImageIndices: packageImageIndices ?? this.packageImageIndices,
       savedQuotes: savedQuotes ?? this.savedQuotes,
+      estimatorProducts: estimatorProducts ?? this.estimatorProducts,
       latestEstimate: latestEstimate ?? this.latestEstimate,
       isLoading: isLoading ?? this.isLoading,
       packages: packages ?? this.packages,
@@ -101,6 +107,7 @@ class EstimatorState {
 
 class EstimatorViewModel extends Notifier<EstimatorState> {
   late final EstimatorRepository _repository;
+  StreamSubscription<List<Product>>? _productSubscription;
   int _productQuoteSequence = 0;
 
   @override
@@ -109,9 +116,26 @@ class EstimatorViewModel extends Notifier<EstimatorState> {
     _loadQuotes();
     _loadPackages();
     _loadBhkConfigs();
+    _watchEstimatorProducts();
+    ref.onDispose(() {
+      final subscription = _productSubscription;
+      if (subscription != null) unawaited(subscription.cancel());
+    });
     return EstimatorState(
       packages: List<PackageConfig>.from(PackageConfig.allPackages),
       bhkConfigs: List<BhkConfig>.from(BhkConfig.allConfigs),
+    );
+  }
+
+  void _watchEstimatorProducts() {
+    _productSubscription = _repository.watchEstimatorProducts().listen(
+      (products) {
+        state = state.copyWith(estimatorProducts: products);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Estimator products stream failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      },
     );
   }
 

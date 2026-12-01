@@ -131,6 +131,83 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
     }
   }
 
+  void _showCartAddedSnackBar() {
+    final cartCount = ref.read(cartViewModelProvider).totalItemCount;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        key: const ValueKey('cart-added-snackbar'),
+        duration: const Duration(seconds: 4),
+        backgroundColor: AppColors.primary,
+        behavior: SnackBarBehavior.floating,
+        elevation: 4,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 118),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        content: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.shopping_bag_outlined,
+                size: 17,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '$cartCount ${cartCount == 1 ? 'item' : 'items'} added',
+                style: GoogleFonts.urbanist(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                messenger.hideCurrentSnackBar();
+                context.go(AppRoutes.cart);
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Continue',
+                    style: GoogleFonts.urbanist(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 17,
+                    color: Colors.white,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openPackageProducts(String packageId) {
     final vm = ref.read(estimatorViewModelProvider.notifier);
     vm.selectPackage(packageId);
@@ -158,6 +235,8 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
             await ref
                 .read(cartViewModelProvider.notifier)
                 .addToCart(product, quantity: quantity);
+            if (!mounted) return;
+            _showCartAddedSnackBar();
           },
         ),
       ),
@@ -410,12 +489,19 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                     onQuoteTap: (quote) => _showEstimateSummarySheet(quote),
                     onOpenBasicPackage: () => _openPackageProducts('basic'),
                     onAddProductsTap: () => vm.setTab(2),
+                    onAddToQuote: _addProductToQuote,
+                    onAddToCart: (product, quantity) async {
+                      await ref
+                          .read(cartViewModelProvider.notifier)
+                          .addToCart(product, quantity: quantity);
+                    },
                   ),
 
                   // Tab 2: PRODUCTS
                   _ProductsTabContent(
                     selectedPackageId: state.selectedPackageId,
                     packages: state.packages,
+                    estimatorProducts: state.estimatorProducts,
                     onPackageSelected: (id) => vm.selectPackage(id),
                     onProductTap: (product) =>
                         context.push(AppRoutes.productDetails, extra: product),
@@ -428,6 +514,8 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                       await ref
                           .read(cartViewModelProvider.notifier)
                           .addToCart(product, quantity: quantity);
+                      if (!mounted) return;
+                      _showCartAddedSnackBar();
                     },
                   ),
                 ],
@@ -915,11 +1003,9 @@ class _CalculateStep1Content extends StatelessWidget {
   void _showFullscreen3dImage(
     BuildContext context,
     String imagePath,
-    String title,
-    {
-      required String fallbackImage,
-    }
-  ) {
+    String title, {
+    required String fallbackImage,
+  }) {
     _showEstimatorImagePreview(
       context,
       imagePath,
@@ -1422,6 +1508,8 @@ class _MyQuotesTabContent extends StatefulWidget {
     required this.onQuoteTap,
     required this.onOpenBasicPackage,
     required this.onAddProductsTap,
+    required this.onAddToQuote,
+    required this.onAddToCart,
   });
 
   final List<EstimatorQuote> quotes;
@@ -1429,6 +1517,9 @@ class _MyQuotesTabContent extends StatefulWidget {
   final ValueChanged<EstimatorQuote> onQuoteTap;
   final VoidCallback onOpenBasicPackage;
   final VoidCallback onAddProductsTap;
+  final Future<void> Function(Product product, int quantity, String quoteName)
+  onAddToQuote;
+  final Future<void> Function(Product product, int quantity) onAddToCart;
 
   @override
   State<_MyQuotesTabContent> createState() => _MyQuotesTabContentState();
@@ -2080,7 +2171,7 @@ class _MyQuotesTabContentState extends State<_MyQuotesTabContent> {
 // -----------------------------------------------------------------------------
 // Tab 2: PRODUCTS Content
 // -----------------------------------------------------------------------------
-class _PackageRoomProductsScreen extends StatefulWidget {
+class _PackageRoomProductsScreen extends ConsumerStatefulWidget {
   const _PackageRoomProductsScreen({
     required this.package,
     required this.packages,
@@ -2097,16 +2188,19 @@ class _PackageRoomProductsScreen extends StatefulWidget {
   final Future<void> Function(Product product, int quantity) onAddToCart;
 
   @override
-  State<_PackageRoomProductsScreen> createState() =>
+  ConsumerState<_PackageRoomProductsScreen> createState() =>
       _PackageRoomProductsScreenState();
 }
 
 class _PackageRoomProductsScreenState
-    extends State<_PackageRoomProductsScreen> {
+    extends ConsumerState<_PackageRoomProductsScreen> {
   String _selectedRoom = 'Hall';
 
   @override
   Widget build(BuildContext context) {
+    final estimatorProducts = ref.watch(
+      estimatorViewModelProvider.select((state) => state.estimatorProducts),
+    );
     return Scaffold(
       key: const ValueKey('package-room-products-screen'),
       backgroundColor: Colors.white,
@@ -2277,6 +2371,7 @@ class _PackageRoomProductsScreenState
             child: _ProductsTabContent(
               selectedPackageId: widget.package.id,
               packages: widget.packages,
+              estimatorProducts: estimatorProducts,
               roomCategory: _selectedRoom,
               onPackageSelected: (_) {},
               onProductTap: widget.onProductTap,
@@ -2374,6 +2469,7 @@ class _ProductsTabContent extends ConsumerStatefulWidget {
   const _ProductsTabContent({
     required this.selectedPackageId,
     required this.packages,
+    required this.estimatorProducts,
     this.roomCategory,
     required this.onPackageSelected,
     required this.onProductTap,
@@ -2384,6 +2480,7 @@ class _ProductsTabContent extends ConsumerStatefulWidget {
 
   final String selectedPackageId;
   final List<PackageConfig> packages;
+  final List<Product> estimatorProducts;
   final String? roomCategory;
   final ValueChanged<String> onPackageSelected;
   final ValueChanged<Product> onProductTap;
@@ -2435,7 +2532,9 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
   }
 
   List<Product> get _allProducts {
-    final baseProducts = Product.estimatorProducts;
+    final baseProducts = widget.estimatorProducts.isNotEmpty
+        ? widget.estimatorProducts
+        : Product.estimatorProducts;
     final packages = widget.packages.isNotEmpty
         ? widget.packages
         : PackageConfig.allPackages;
@@ -2450,7 +2549,12 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
         ),
       );
 
-      final matchingImages = _extractDistinctCategoryImages(product, pkg);
+      final isBundledProduct = Product.estimatorProducts.any(
+        (bundledProduct) => bundledProduct.id == product.id,
+      );
+      final matchingImages = isBundledProduct
+          ? _extractDistinctCategoryImages(product, pkg)
+          : _distinctProductImages(product);
 
       if (matchingImages.length <= 1) {
         expanded.add(
@@ -2464,10 +2568,17 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
       } else {
         for (var i = 0; i < matchingImages.length; i++) {
           final imgUrl = matchingImages[i];
-          final label = _extractImageLabel(imgUrl, i);
+          final storedLabel = i < product.imageLabels.length
+              ? product.imageLabels[i].trim()
+              : '';
+          final label = storedLabel.isNotEmpty
+              ? storedLabel
+              : _extractImageLabel(imgUrl, i);
           final variantName = '${product.name} - $label';
           final variantId = i == 0 ? product.id : '${product.id}-${i + 1}';
-          final variantPrice = _tvUnitVariantPrice(product, label);
+          final variantPrice = isBundledProduct
+              ? _tvUnitVariantPrice(product, label)
+              : product.price;
 
           expanded.add(
             product.copyWith(
@@ -2482,6 +2593,16 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
       }
     }
     return expanded;
+  }
+
+  static List<String> _distinctProductImages(Product product) {
+    final urls = <String>[];
+    final seenKeys = <String>{};
+    for (final image in [product.image, ...product.images]) {
+      if (image.trim().isEmpty) continue;
+      if (seenKeys.add(_normalizeStorageUrlKey(image))) urls.add(image);
+    }
+    return urls;
   }
 
   static double _tvUnitVariantPrice(Product product, String label) {
@@ -2628,10 +2749,12 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
     return matchesCategory && matchesPackage && matchesRoom;
   }).toList();
 
-  double get _currentEstimateTotal {
+  double _getCurrentEstimateTotal(CartState cartState) {
     var total = 0.0;
     for (final product in _allProducts) {
-      final qty = _cartQuantities[product.id] ?? 0;
+      final qty = cartState.selectedCodeItems
+          .where((item) => item.product.id == product.id)
+          .fold<int>(0, (sum, item) => sum + item.quantity);
       if (qty == 0) continue;
       total += product.price * qty;
     }
@@ -2682,7 +2805,10 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
     final catLower = product.category.toLowerCase().trim();
 
     for (final pkg in packages) {
-      final match = Product.estimatorProducts.firstWhere(
+      final baseProducts = widget.estimatorProducts.isNotEmpty
+          ? widget.estimatorProducts
+          : Product.estimatorProducts;
+      final match = baseProducts.firstWhere(
         (p) =>
             p.packageId.toLowerCase() == pkg.id.toLowerCase() &&
             p.category.toLowerCase().trim() == catLower,
@@ -2710,6 +2836,7 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
 
   @override
   Widget build(BuildContext context) {
+    final cartState = ref.watch(cartViewModelProvider);
     final products = _products;
     final quoteTargets = estimatorQuoteTargets(
       ref.watch(estimatorViewModelProvider).savedQuotes,
@@ -2840,8 +2967,16 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
                 ...products.asMap().entries.map((entry) {
                   final index = entry.key;
                   final product = entry.value;
-                  final quantity = _quantities[product.id] ?? 1;
                   final quoteQuantity = _quoteQuantities[product.id] ?? 0;
+                  final cartQuantity = cartState.selectedCodeItems
+                      .where((item) => item.product.id == product.id)
+                      .fold<int>(0, (sum, item) => sum + item.quantity);
+                  final cartItems = cartState.selectedCodeItems
+                      .where((item) => item.product.id == product.id)
+                      .toList();
+                  final quantity = cartQuantity > 0
+                      ? cartQuantity
+                      : _quantities[product.id] ?? 1;
                   final isCompared = _comparedProductIds.contains(product.id);
                   return Padding(
                     padding: EdgeInsets.fromLTRB(
@@ -2856,6 +2991,7 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
                       package: _packageForProduct(product),
                       quantity: quantity,
                       quoteQuantity: quoteQuantity,
+                      cartQuantity: cartQuantity,
                       quoteTargets: quoteTargets,
                       dimensionValue:
                           _dimensionValues[product.id] ??
@@ -2899,6 +3035,35 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
                           quantity,
                         );
                       },
+                      onCartIncrease: () async {
+                        final dimensionValue =
+                            _dimensionValues[product.id] ??
+                            _dimensionValue(product.dimensions);
+                        setState(() {
+                          _cartQuantities[product.id] =
+                              (_cartQuantities[product.id] ?? cartQuantity) + 1;
+                        });
+                        await widget.onAddToCart(
+                          product.copyWith(
+                            dimensions:
+                                '(${_dimensionLabel(product.dimensions)}) $dimensionValue',
+                          ),
+                          1,
+                        );
+                      },
+                      onCartDecrease: () async {
+                        if (cartItems.isEmpty) return;
+                        final cartItem = cartItems.first;
+                        final nextQuantity = cartItem.quantity - 1;
+                        setState(() {
+                          _cartQuantities[product.id] = cartQuantity > 1
+                              ? cartQuantity - 1
+                              : 0;
+                        });
+                        await ref
+                            .read(cartViewModelProvider.notifier)
+                            .updateQuantity(cartItem.id, nextQuantity);
+                      },
                     ),
                   );
                 }),
@@ -2927,7 +3092,7 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${EstimatorQuote.formatCurrency(_currentEstimateTotal)} / sq.ft',
+                      '${EstimatorQuote.formatCurrency(_getCurrentEstimateTotal(cartState))} / sq.ft',
                       style: GoogleFonts.urbanist(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w900,
@@ -3049,6 +3214,7 @@ class _EstimatorProductCard extends StatefulWidget {
     required this.package,
     required this.quantity,
     required this.quoteQuantity,
+    required this.cartQuantity,
     required this.quoteTargets,
     required this.dimensionValue,
     required this.isCompared,
@@ -3057,12 +3223,15 @@ class _EstimatorProductCard extends StatefulWidget {
     required this.onCompare,
     required this.onAddToQuote,
     required this.onAddToCart,
+    required this.onCartIncrease,
+    required this.onCartDecrease,
   });
 
   final Product product;
   final PackageConfig package;
   final int quantity;
   final int quoteQuantity;
+  final int cartQuantity;
   final List<EstimatorQuoteTarget> quoteTargets;
   final String dimensionValue;
   final bool isCompared;
@@ -3071,6 +3240,8 @@ class _EstimatorProductCard extends StatefulWidget {
   final VoidCallback onCompare;
   final ValueChanged<EstimatorQuoteTarget> onAddToQuote;
   final VoidCallback onAddToCart;
+  final Future<void> Function() onCartIncrease;
+  final Future<void> Function() onCartDecrease;
 
   @override
   State<_EstimatorProductCard> createState() => _EstimatorProductCardState();
@@ -3710,26 +3881,77 @@ class _EstimatorProductCardState extends State<_EstimatorProductCard> {
               Expanded(
                 child: SizedBox(
                   height: 38,
-                  child: ElevatedButton(
-                    onPressed: widget.onAddToCart,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(
-                      'Add to Cart',
-                      maxLines: 1,
-                      style: GoogleFonts.urbanist(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                  child: widget.cartQuantity > 0
+                      ? Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  onTap: widget.onCartDecrease,
+                                  borderRadius: const BorderRadius.horizontal(
+                                    left: Radius.circular(10),
+                                  ),
+                                  child: const SizedBox(
+                                    height: 38,
+                                    child: Icon(
+                                      Icons.remove_rounded,
+                                      size: 18,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${widget.cartQuantity}',
+                                style: GoogleFonts.urbanist(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Expanded(
+                                child: InkWell(
+                                  onTap: widget.onCartIncrease,
+                                  borderRadius: const BorderRadius.horizontal(
+                                    right: Radius.circular(10),
+                                  ),
+                                  child: const SizedBox(
+                                    height: 38,
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      size: 18,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ElevatedButton(
+                          onPressed: widget.onAddToCart,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            'Add to Cart',
+                            maxLines: 1,
+                            style: GoogleFonts.urbanist(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ],

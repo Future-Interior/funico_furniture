@@ -100,6 +100,15 @@ class ProfileViewModel extends Notifier<ProfileState> {
     }
   }
 
+  Future<void> refreshProfile() async {
+    try {
+      final profile = await _repository.fetchProfile();
+      state = state.copyWith(userProfile: profile);
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+    }
+  }
+
   Future<void> updateProfile(UserProfile profile) async {
     state = state.copyWith(isLoading: true, error: null);
     try {

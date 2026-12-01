@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:funica/core/router/app_router.dart';
+import 'package:funica/features/estimator/views/add_estimator_product_screen.dart';
 import 'package:funica/features/cart/viewmodels/cart_viewmodel.dart';
 import 'package:funica/features/home/views/home_screen.dart';
 import 'package:funica/features/home/views/main_shell_screen.dart';
 import 'package:funica/features/help/views/help_center_screen.dart';
+import 'package:funica/features/profile/viewmodels/profile_viewmodel.dart';
+import 'package:funica/shared/enums/user_role.dart';
 import 'package:funica/shared/models/product.dart';
+import 'package:funica/shared/models/user.dart';
 
 void main() {
   setUp(() {
@@ -130,6 +136,102 @@ void main() {
     expect(find.text('Are you sure you want to log out?'), findsNothing);
   });
 
+  testWidgets('Home drawer Add Item is limited to admin and super admin', (
+    tester,
+  ) async {
+    for (final role in [
+      UserRole.customer,
+      UserRole.admin,
+      UserRole.superAdmin,
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(role),
+          overrides: [
+            profileViewModelProvider.overrideWith(
+              () => _HomeRoleProfileViewModel(role),
+            ),
+          ],
+          child: const MaterialApp(home: HomeScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.menu_rounded));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Add Item'),
+        role.isStaff ? findsOneWidget : findsNothing,
+      );
+
+      if (role.isStaff) {
+        expect(find.text('Add List coming soon'), findsNothing);
+      } else {
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+      }
+    }
+  });
+
+  testWidgets('Home drawer refreshes role before checking Add Item access', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileViewModelProvider.overrideWith(
+            () => _HomeRoleProfileViewModel(
+              UserRole.customer,
+              refreshToRole: UserRole.admin,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.menu_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Item'), findsOneWidget);
+  });
+
+  testWidgets('Admin can open the Add Item screen from the home drawer', (
+    tester,
+  ) async {
+    final router = GoRouter(
+      initialLocation: AppRoutes.home,
+      routes: [
+        GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
+        GoRoute(
+          path: AppRoutes.addItem,
+          builder: (_, _) => const AddEstimatorProductScreen(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileViewModelProvider.overrideWith(
+            () => _HomeRoleProfileViewModel(UserRole.admin),
+          ),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.menu_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add Item'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Product details'), findsOneWidget);
+  });
+
   testWidgets('HelpCenterScreen renders with warm theme', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: HelpCenterScreen()));
     await tester.pumpAndSettle();
@@ -146,4 +248,29 @@ void main() {
     expect(find.text('Customer Service'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
   });
+}
+
+class _HomeRoleProfileViewModel extends ProfileViewModel {
+  _HomeRoleProfileViewModel(this.role, {this.refreshToRole});
+
+  final UserRole role;
+  final UserRole? refreshToRole;
+
+  @override
+  ProfileState build() => ProfileState(
+    userProfile: UserProfile(uid: 'test-user', name: 'Test User', role: role),
+  );
+
+  @override
+  Future<void> refreshProfile() async {
+    final updatedRole = refreshToRole;
+    if (updatedRole == null) return;
+    state = state.copyWith(
+      userProfile: UserProfile(
+        uid: 'test-user',
+        name: 'Test User',
+        role: updatedRole,
+      ),
+    );
+  }
 }

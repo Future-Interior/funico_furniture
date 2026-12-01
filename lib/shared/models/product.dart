@@ -11,6 +11,7 @@ class Product {
     required this.price,
     required this.image,
     this.images = const [],
+    this.imageLabels = const [],
     this.rating = 0,
     this.soldCount = 0,
     this.description = '',
@@ -27,6 +28,7 @@ class Product {
   final double price;
   final String image; // asset path ya network URL
   final List<String> images;
+  final List<String> imageLabels;
   final double rating;
   final int soldCount;
   final String description;
@@ -43,6 +45,7 @@ class Product {
     double? price,
     String? image,
     List<String>? images,
+    List<String>? imageLabels,
     double? rating,
     int? soldCount,
     String? description,
@@ -59,6 +62,7 @@ class Product {
       price: price ?? this.price,
       image: image ?? this.image,
       images: images ?? this.images,
+      imageLabels: imageLabels ?? this.imageLabels,
       rating: rating ?? this.rating,
       soldCount: soldCount ?? this.soldCount,
       description: description ?? this.description,
@@ -80,6 +84,7 @@ class Product {
       price: price > 0 && price < minimumPrice ? minimumPrice : price,
       image: map['image'] as String? ?? '',
       images: List<String>.from(map['images'] as List? ?? const []),
+      imageLabels: List<String>.from(map['imageLabels'] as List? ?? const []),
       rating: (map['rating'] as num?)?.toDouble() ?? 0,
       soldCount: (map['soldCount'] as num?)?.toInt() ?? 0,
       description: map['description'] as String? ?? '',
@@ -99,12 +104,15 @@ class Product {
       'price': price,
       'image': image,
       'images': images,
+      'imageLabels': imageLabels,
       'rating': rating,
       'soldCount': soldCount,
       'description': description,
       'colors': colors,
       'material': material,
       'dimensions': dimensions,
+      'packageId': packageId,
+      'packageTitle': packageTitle,
     };
   }
 

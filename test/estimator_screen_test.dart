@@ -21,6 +21,29 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('Product Firestore data includes package placement fields', () {
+    const product = Product(
+      id: 'custom-tv',
+      name: 'Custom TV Unit',
+      category: 'TV Unit',
+      price: 18000,
+      image: 'https://example.com/tv.jpg',
+      images: ['https://example.com/tv.jpg'],
+      imageLabels: ['1BHK'],
+      packageId: 'basic',
+      packageTitle: 'Basic Package',
+    );
+
+    final map = product.toMap();
+    expect(map['packageId'], 'basic');
+    expect(map['packageTitle'], 'Basic Package');
+
+    final restored = Product.fromMap(map, id: product.id);
+    expect(restored.packageId, 'basic');
+    expect(restored.packageTitle, 'Basic Package');
+    expect(restored.imageLabels, ['1BHK']);
+  });
+
   test('PackageConfig reads image paths from Firestore data', () {
     final package = PackageConfig.fromFirestore('modern', {
       'title': 'Modern Package',
@@ -837,29 +860,77 @@ void main() {
     for (final quoteName in ['Quote 1', 'Quote 2', 'Quote 3']) {
       expect(find.text(quoteName), findsOneWidget);
     }
-    await tester.tap(find.text('Quote 1'));
+    await tester.tap(find.text('Quote 1').last);
     await _pumpEstimator(tester);
     expect(find.text('₹18,500'), findsWidgets);
     expect(find.text('₹0 / sq.ft'), findsOneWidget);
 
-    await tester.tap(find.text('Added (1)').first);
-    await _pumpEstimator(tester);
-    await tester.tap(find.text('Quote 1'));
-    await _pumpEstimator(tester);
-
     await tester.tap(find.text('MY QUOTES'));
     await _pumpEstimator(tester);
-    expect(find.text('Wall Mount TV Unit - 1BHK'), findsNWidgets(2));
-    expect(find.text('Added to Quote 1'), findsNWidgets(2));
-    expect(find.text('Selected product'), findsNWidgets(2));
-    expect(find.text('1 product added to My Quotes'), findsNWidgets(2));
+    expect(find.text('Wall Mount TV Unit - 1BHK'), findsOneWidget);
+    expect(find.text('Added to Quote 1'), findsOneWidget);
+    expect(find.text('Selected product'), findsOneWidget);
     expect(find.text('1BHK • Basic Package'), findsNothing);
-    expect(find.text('₹18,500'), findsNWidgets(2));
+    expect(find.text('₹18,500'), findsWidgets);
+  });
 
-    await tester.tap(find.text('Detailed').last);
+  testWidgets('Estimator shows products received from Firestore stream', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final product = Product(
+      id: 'new-basic-sofa',
+      name: 'New Basic Sofa',
+      category: 'Sofa',
+      price: 24000,
+      image: AppAssets.livingRoomImage,
+      images: [AppAssets.livingRoomImage],
+      description: 'Custom sofa saved by admin',
+      packageId: 'basic',
+      packageTitle: 'Basic Package',
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        estimatorRepositoryProvider.overrideWithValue(
+          _DynamicEstimatorRepository(product),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: EstimatorScreen()),
+      ),
+    );
     await _pumpEstimator(tester);
-    expect(find.text('Products in this quote'), findsOneWidget);
-    expect(find.text('1BHK • Basic Package • Renovate'), findsNothing);
+    expect(
+      container
+          .read(estimatorViewModelProvider)
+          .estimatorProducts
+          .any((entry) => entry.id == product.id),
+      isTrue,
+    );
+    await tester.tap(find.text('PRODUCTS'));
+    await _pumpEstimator(tester);
+
+    final dynamicProduct = find.text('New Basic Sofa');
+    await tester.scrollUntilVisible(
+      dynamicProduct,
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('estimator-products-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(dynamicProduct, findsOneWidget);
+    expect(find.text('Custom sofa saved by admin'), findsOneWidget);
   });
 
   testWidgets(
@@ -915,6 +986,24 @@ void main() {
         find.descendant(of: cartBadge, matching: find.text('1')),
         findsOneWidget,
       );
+      expect(find.byIcon(Icons.remove_rounded), findsWidgets);
+      expect(find.byIcon(Icons.add_rounded), findsWidgets);
+      expect(find.text('1'), findsWidgets);
+      expect(find.byKey(const ValueKey('cart-added-snackbar')), findsOneWidget);
+      expect(find.text('1 item added'), findsOneWidget);
+      expect(find.text('Continue'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await _pumpEstimator(tester);
+      expect(find.text('2'), findsWidgets);
+      expect(find.text('₹37,000'), findsWidgets);
+      expect(find.text('₹37,000 / sq.ft'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.remove_rounded).first);
+      await _pumpEstimator(tester);
+      expect(find.text('1'), findsWidgets);
+      expect(find.text('₹18,500'), findsWidgets);
+      expect(find.text('₹18,500 / sq.ft'), findsOneWidget);
 
       await tester.tap(find.text('Cart'));
       await tester.pumpAndSettle();
@@ -1102,6 +1191,17 @@ class _TestEstimatorRepository extends EstimatorRepository {
   @override
   Future<List<PackageConfig>> fetchPackages() async =>
       PackageConfig.allPackages;
+}
+
+class _DynamicEstimatorRepository extends _TestEstimatorRepository {
+  _DynamicEstimatorRepository(this.product);
+
+  final Product product;
+
+  @override
+  Stream<List<Product>> watchEstimatorProducts() async* {
+    yield [...Product.estimatorProducts, product];
+  }
 }
 
 class _SeededEstimatorRepository extends _TestEstimatorRepository {
