@@ -378,7 +378,9 @@ void main() {
         configurationImage.imageUrl,
       );
       expect(previewImage, isA<Image>());
-      final previewProvider = (previewImage as Image).image;
+      final preview = previewImage as Image;
+      expect(preview.fit, BoxFit.contain);
+      final previewProvider = preview.image;
       final assetProvider = previewProvider is ResizeImage
           ? previewProvider.imageProvider
           : previewProvider;
@@ -493,6 +495,19 @@ void main() {
       await _pumpEstimator(tester);
       expect(find.textContaining('Modular Kitchen Cabinet'), findsWidgets);
       expect(find.textContaining('Wall Mount TV Unit'), findsNothing);
+
+      await tester.tap(find.byTooltip('Search'));
+      await _pumpEstimator(tester);
+      final packageSearch = find.byKey(
+        const ValueKey('package-products-search'),
+      );
+      expect(packageSearch, findsOneWidget);
+      expect(tester.getSize(packageSearch).width, greaterThan(300));
+      expect(find.byKey(const ValueKey('package-room-title')), findsOneWidget);
+
+      await tester.enterText(packageSearch, 'no matching product');
+      await _pumpEstimator(tester);
+      expect(find.text('No products found.'), findsOneWidget);
     },
   );
 
@@ -872,6 +887,40 @@ void main() {
     expect(find.text('Selected product'), findsOneWidget);
     expect(find.text('1BHK • Basic Package'), findsNothing);
     expect(find.text('₹18,500'), findsWidgets);
+  });
+
+  testWidgets('Products tab search opens inline without leaving the tab', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          estimatorRepositoryProvider.overrideWithValue(
+            _TestEstimatorRepository(),
+          ),
+        ],
+        child: const MaterialApp(home: EstimatorScreen()),
+      ),
+    );
+    await _pumpEstimator(tester);
+
+    await tester.tap(find.text('PRODUCTS'));
+    await _pumpEstimator(tester);
+    await tester.tap(find.byTooltip('Search'));
+    await _pumpEstimator(tester);
+
+    final searchBar = find.byKey(const ValueKey('estimator-product-search'));
+    expect(searchBar, findsOneWidget);
+    expect(tester.getSize(searchBar).width, greaterThan(300));
+    expect(find.text('View our products'), findsOneWidget);
+
+    await tester.enterText(searchBar, 'no matching product');
+    await _pumpEstimator(tester);
+    expect(find.text('No products found.'), findsOneWidget);
   });
 
   testWidgets('Estimator shows products received from Firestore stream', (

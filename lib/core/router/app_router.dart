@@ -12,7 +12,9 @@ import '../../features/auth/views/lets_you_in_screen.dart';
 import '../../features/auth/views/signup_screen.dart';
 import '../../features/help/views/help_center_screen.dart';
 import '../../features/estimator/views/estimator_screen.dart';
+import '../../features/estimator/views/add_estimator_product_catalog_screen.dart';
 import '../../features/estimator/views/add_estimator_product_screen.dart';
+import '../../features/estimator/views/manage_estimator_products_screen.dart';
 import '../../features/home/views/home_screen.dart';
 import '../../features/home/views/main_shell_screen.dart';
 import '../../features/home/views/special_offers_screen.dart';
@@ -64,6 +66,8 @@ class AppRoutes {
   static const home = '/home';
   static const estimator = '/estimator';
   static const addItem = '/admin/add-item';
+  static const addItemForm = '/admin/add-item/form';
+  static const manageItems = '/admin/manage-items';
   static const search = '/search';
   static const categoryProducts = '/category-products';
   static const productDetails = '/product-details';
@@ -139,6 +143,8 @@ final GoRouter appRouter = GoRouter(
             AppRoutes.orders,
             AppRoutes.profile,
             AppRoutes.addItem,
+            AppRoutes.addItemForm,
+            AppRoutes.manageItems,
           }.contains(state.matchedLocation) ||
           state.matchedLocation == AppRoutes.enterPin ||
           state.matchedLocation == AppRoutes.createPin ||
@@ -201,7 +207,29 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.addItem,
-      builder: (context, state) => const AddEstimatorProductScreen(),
+      builder: (context, state) => const AddEstimatorProductCatalogScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.addItemForm,
+      builder: (context, state) {
+        final extra = state.extra;
+        final values = extra is Map ? extra : const <String, dynamic>{};
+        return AddEstimatorProductScreen(
+          initialPackageId: values['packageId'] is String
+              ? values['packageId'] as String
+              : null,
+          initialRoomCategory: values['roomCategory'] is String
+              ? values['roomCategory'] as String
+              : null,
+          initialCategory: values['category'] is String
+              ? values['category'] as String
+              : null,
+        );
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.manageItems,
+      builder: (context, state) => const ManageEstimatorProductsScreen(),
     ),
     GoRoute(
       path: AppRoutes.search,

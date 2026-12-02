@@ -35,12 +35,20 @@ class MainShellScreen extends ConsumerWidget {
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
-          margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          key: const ValueKey('main-shell-bottom-navigation'),
+          margin: const EdgeInsets.fromLTRB(0, 4, 0, 0),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: const Color(0xFFF1EAE4)),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(32),
+              topRight: Radius.circular(32),
+            ),
+            border: const Border(
+              top: BorderSide(color: Color(0xFFF1EAE4)),
+              left: BorderSide(color: Color(0xFFF1EAE4)),
+              right: BorderSide(color: Color(0xFFF1EAE4)),
+            ),
             boxShadow: [
               BoxShadow(
                 color: const Color(0x14000000),

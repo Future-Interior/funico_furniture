@@ -12,8 +12,10 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/firebase_image_cache_manager.dart';
 import '../../../shared/models/product.dart';
+import '../../../shared/widgets/inline_search_bar.dart';
 import '../../cart/viewmodels/cart_viewmodel.dart';
 import '../models/estimator_model.dart';
+import '../models/estimator_room_categories.dart';
 import '../viewmodels/estimator_viewmodel.dart';
 import '../widgets/dimension_control.dart';
 import 'product_comparison_screen.dart';
@@ -28,6 +30,9 @@ class EstimatorScreen extends ConsumerStatefulWidget {
 class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
   late final TextEditingController _quoteNameController;
   late final PageController _tabPageController;
+  final _productSearchController = TextEditingController();
+  String _productSearchQuery = '';
+  bool _isProductSearchOpen = false;
 
   @override
   void initState() {
@@ -43,7 +48,20 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
   void dispose() {
     _quoteNameController.dispose();
     _tabPageController.dispose();
+    _productSearchController.dispose();
     super.dispose();
+  }
+
+  void _toggleProductSearch() {
+    setState(() {
+      if (_isProductSearchOpen) {
+        _productSearchController.clear();
+        _productSearchQuery = '';
+        _isProductSearchOpen = false;
+      } else {
+        _isProductSearchOpen = true;
+      }
+    });
   }
 
   void _handleBackNavigation() {
@@ -298,8 +316,10 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
           actions: state.currentTabIndex == 2
               ? [
                   IconButton(
-                    icon: const Icon(
-                      Icons.search_rounded,
+                    icon: Icon(
+                      _isProductSearchOpen
+                          ? Icons.close_rounded
+                          : Icons.search_rounded,
                       size: 24,
                       color: AppColors.textPrimary,
                     ),
@@ -308,8 +328,8 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                       minWidth: 38,
                       minHeight: 38,
                     ),
-                    tooltip: 'Search',
-                    onPressed: () => context.push(AppRoutes.search),
+                    tooltip: _isProductSearchOpen ? 'Close search' : 'Search',
+                    onPressed: _toggleProductSearch,
                   ),
                   IconButton(
                     icon: Stack(
@@ -458,6 +478,19 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
               onTabSelected: vm.setTab,
             ),
 
+            if (state.currentTabIndex == 2 && _isProductSearchOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: InlineSearchBar(
+                  key: const ValueKey('estimator-product-search'),
+                  controller: _productSearchController,
+                  autofocus: true,
+                  hintText: 'Search name, category or package',
+                  onChanged: (value) =>
+                      setState(() => _productSearchQuery = value),
+                ),
+              ),
+
             // Body per tab
             Expanded(
               child: PageView(
@@ -502,6 +535,7 @@ class _EstimatorScreenState extends ConsumerState<EstimatorScreen> {
                     selectedPackageId: state.selectedPackageId,
                     packages: state.packages,
                     estimatorProducts: state.estimatorProducts,
+                    searchQuery: _productSearchQuery,
                     onPackageSelected: (id) => vm.selectPackage(id),
                     onProductTap: (product) =>
                         context.push(AppRoutes.productDetails, extra: product),
@@ -2195,6 +2229,27 @@ class _PackageRoomProductsScreen extends ConsumerStatefulWidget {
 class _PackageRoomProductsScreenState
     extends ConsumerState<_PackageRoomProductsScreen> {
   String _selectedRoom = 'Hall';
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  bool _isSearchOpen = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      if (_isSearchOpen) {
+        _searchController.clear();
+        _searchQuery = '';
+        _isSearchOpen = false;
+      } else {
+        _isSearchOpen = true;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2219,15 +2274,15 @@ class _PackageRoomProductsScreenState
         ),
         actions: [
           IconButton(
-            icon: const Icon(
-              Icons.search_rounded,
+            icon: Icon(
+              _isSearchOpen ? Icons.close_rounded : Icons.search_rounded,
               size: 24,
               color: AppColors.textPrimary,
             ),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-            tooltip: 'Search',
-            onPressed: () => context.push(AppRoutes.search),
+            tooltip: _isSearchOpen ? 'Close search' : 'Search',
+            onPressed: _toggleSearch,
           ),
           IconButton(
             icon: Stack(
@@ -2363,6 +2418,17 @@ class _PackageRoomProductsScreenState
       ),
       body: Column(
         children: [
+          if (_isSearchOpen)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: InlineSearchBar(
+                key: const ValueKey('package-products-search'),
+                controller: _searchController,
+                autofocus: true,
+                hintText: 'Search name, category or package',
+                onChanged: (value) => setState(() => _searchQuery = value),
+              ),
+            ),
           _PackageRoomCategorySelector(
             selectedRoom: _selectedRoom,
             onSelected: (room) => setState(() => _selectedRoom = room),
@@ -2373,6 +2439,7 @@ class _PackageRoomProductsScreenState
               packages: widget.packages,
               estimatorProducts: estimatorProducts,
               roomCategory: _selectedRoom,
+              searchQuery: _searchQuery,
               onPackageSelected: (_) {},
               onProductTap: widget.onProductTap,
               onAddToQuote: widget.onAddToQuote,
@@ -2470,6 +2537,7 @@ class _ProductsTabContent extends ConsumerStatefulWidget {
     required this.selectedPackageId,
     required this.packages,
     required this.estimatorProducts,
+    this.searchQuery = '',
     this.roomCategory,
     required this.onPackageSelected,
     required this.onProductTap,
@@ -2482,6 +2550,7 @@ class _ProductsTabContent extends ConsumerStatefulWidget {
   final List<PackageConfig> packages;
   final List<Product> estimatorProducts;
   final String? roomCategory;
+  final String searchQuery;
   final ValueChanged<String> onPackageSelected;
   final ValueChanged<Product> onProductTap;
   final Future<void> Function(Product product, int quantity, String quoteName)
@@ -2495,20 +2564,6 @@ class _ProductsTabContent extends ConsumerStatefulWidget {
 }
 
 class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
-  static const _roomProductCategories = <String, Set<String>>{
-    'Hall': {'tv unit', 'sofa', 'center table'},
-    'Kitchen': {'kitchen cabinet', 'dinning table', 'dining table'},
-    'Bedroom': {
-      'bed',
-      'wardrobe',
-      'dressing table',
-      'side table',
-      'study table',
-    },
-    'Bathroom': {'bathroom'},
-    'Others': {'temple', 'chair', 'table', 'lamp', 'cupboard'},
-  };
-
   String _selectedCategory = 'All Items';
   late String _packageFilter;
   final Map<String, int> _quantities = {};
@@ -2742,11 +2797,19 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
     final matchesPackage =
         _packageFilter == 'All Packages' ||
         product.packageId.toLowerCase() == _packageFilter.toLowerCase();
-    final roomCategories = _roomProductCategories[widget.roomCategory];
+    final roomCategories =
+        EstimatorRoomCategories.categoriesByRoom[widget.roomCategory];
     final matchesRoom =
         roomCategories == null ||
         roomCategories.contains(product.category.toLowerCase().trim());
-    return matchesCategory && matchesPackage && matchesRoom;
+    final query = widget.searchQuery.trim().toLowerCase();
+    final matchesQuery =
+        query.isEmpty ||
+        '${product.name} ${product.category} ${product.packageTitle} '
+                '${product.description}'
+            .toLowerCase()
+            .contains(query);
+    return matchesCategory && matchesPackage && matchesRoom && matchesQuery;
   }).toList();
 
   double _getCurrentEstimateTotal(CartState cartState) {

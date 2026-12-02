@@ -36,5 +36,25 @@ void main() {
 
     // Verify Home has active pill
     expect(find.byType(MainShellScreen), findsOneWidget);
+
+    final bottomNavigation = tester.widget<Container>(
+      find.byKey(const ValueKey('main-shell-bottom-navigation')),
+    );
+    expect(bottomNavigation.margin, const EdgeInsets.fromLTRB(0, 4, 0, 0));
+    final bottomNavigationDecoration =
+        bottomNavigation.decoration! as BoxDecoration;
+    expect(
+      bottomNavigationDecoration.borderRadius,
+      const BorderRadius.only(
+        topLeft: Radius.circular(32),
+        topRight: Radius.circular(32),
+      ),
+    );
+    final bottomNavigationBorder =
+        bottomNavigationDecoration.border! as Border;
+    expect(bottomNavigationBorder.top.color, const Color(0xFFF1EAE4));
+    expect(bottomNavigationBorder.left.color, const Color(0xFFF1EAE4));
+    expect(bottomNavigationBorder.right.color, const Color(0xFFF1EAE4));
+    expect(bottomNavigationBorder.bottom, BorderSide.none);
   });
 }

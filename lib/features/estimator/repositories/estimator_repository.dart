@@ -24,6 +24,16 @@ class EstimatorProductImageUpload {
 
 class EstimatorRepository {
   static const _quotesKey = 'saved_interior_quotes_cache';
+  static const _migrationTransactionConcurrency = 8;
+
+  static List<Product> bundledProductsPendingMigration({
+    required Iterable<String> existingIds,
+  }) {
+    final existingIdSet = existingIds.toSet();
+    return Product.estimatorProducts
+        .where((product) => !existingIdSet.contains(product.id))
+        .toList(growable: false);
+  }
 
   Stream<List<Product>> watchEstimatorProducts() async* {
     if (!Firebase.apps.any((app) => app.name == '[DEFAULT]')) {
@@ -126,6 +136,69 @@ class EstimatorRepository {
       }
       rethrow;
     }
+  }
+
+  Future<int> migrateBundledEstimatorProducts() async {
+    if (!Firebase.apps.any((app) => app.name == '[DEFAULT]')) {
+      throw StateError(
+        'Firebase must be initialized before migrating products.',
+      );
+    }
+
+    final collection = FirebaseFirestore.instance.collection(
+      'estimator_products',
+    );
+    final existingSnapshot = await collection.get();
+    final productsToMigrate = bundledProductsPendingMigration(
+      existingIds: existingSnapshot.docs.map((document) => document.id),
+    );
+
+    var migratedCount = 0;
+    for (
+      var start = 0;
+      start < productsToMigrate.length;
+      start += _migrationTransactionConcurrency
+    ) {
+      final batchProducts = productsToMigrate
+          .skip(start)
+          .take(_migrationTransactionConcurrency);
+      final createdResults = await Future.wait(
+        batchProducts.map((product) {
+          final document = collection.doc(product.id);
+          return FirebaseFirestore.instance.runTransaction<bool>((
+            transaction,
+          ) async {
+            if ((await transaction.get(document)).exists) return false;
+            transaction.set(document, {
+              ...product.toMap(),
+              'active': true,
+              'order': Product.estimatorProducts.indexOf(product),
+              'source': 'bundled',
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+            return true;
+          });
+        }),
+      );
+      migratedCount += createdResults.where((created) => created).length;
+    }
+
+    return migratedCount;
+  }
+
+  Future<void> updateEstimatorProduct(Product product) async {
+    if (product.id.trim().isEmpty) {
+      throw ArgumentError.value(product.id, 'product.id', 'Must not be empty.');
+    }
+
+    await FirebaseFirestore.instance
+        .collection('estimator_products')
+        .doc(product.id)
+        .set({
+          ...product.toMap(),
+          'active': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
   }
 
   String _safeStorageSegment(String value) => value

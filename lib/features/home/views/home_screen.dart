@@ -16,6 +16,7 @@ import '../../../core/services/pin_session.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/product_card.dart';
+import '../../../shared/widgets/inline_search_bar.dart';
 import '../models/special_offer.dart';
 import '../../profile/viewmodels/profile_viewmodel.dart';
 
@@ -29,6 +30,27 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String _selectedCategory = 'All';
   String _selectedRoom = '';
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  bool _isSearchOpen = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      if (_isSearchOpen) {
+        _searchController.clear();
+        _searchQuery = '';
+        _isSearchOpen = false;
+      } else {
+        _isSearchOpen = true;
+      }
+    });
+  }
 
   void _handleMoreMenu(BuildContext context, String value) {
     switch (value) {
@@ -128,46 +150,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               selectedProductCategory.toLowerCase();
     }).toList();
 
-    if (_selectedRoom.isEmpty) return categoryFiltered;
+    final roomFiltered = _selectedRoom.isEmpty
+        ? categoryFiltered
+        : categoryFiltered.where((product) {
+            final category = product.category.toLowerCase();
+            final details =
+                '${product.name} ${product.description} ${product.category}'
+                    .toLowerCase();
 
-    return categoryFiltered.where((product) {
-      final category = product.category.toLowerCase();
-      final details =
-          '${product.name} ${product.description} ${product.category}'
-              .toLowerCase();
-
-      switch (_selectedRoom) {
-        case 'Hall':
-          return {'sofa', 'tv unit', 'chair', 'table'}.contains(category) ||
-              details.contains('living room');
-        case 'Kitchen':
-          return category.contains('kitchen') ||
-              details.contains('kitchen') ||
-              category == 'table';
-        case 'Bedroom':
-          return category == 'bed' ||
-              details.contains('bedroom') ||
-              details.contains('wardrobe');
-        case 'Bathroom':
-          return category.contains('bathroom') ||
-              details.contains('bathroom') ||
-              details.contains('vanity');
-        case 'Others':
-          return !{
-                'sofa',
-                'tv unit',
-                'chair',
-                'table',
-                'bed',
-              }.contains(category) &&
-              !details.contains('kitchen') &&
-              !details.contains('bedroom') &&
-              !details.contains('bathroom') &&
-              !details.contains('wardrobe') &&
-              !details.contains('vanity');
-        default:
-          return true;
-      }
+            switch (_selectedRoom) {
+              case 'Hall':
+                return {
+                      'sofa',
+                      'tv unit',
+                      'chair',
+                      'table',
+                    }.contains(category) ||
+                    details.contains('living room');
+              case 'Kitchen':
+                return category.contains('kitchen') ||
+                    details.contains('kitchen') ||
+                    category == 'table';
+              case 'Bedroom':
+                return category == 'bed' ||
+                    details.contains('bedroom') ||
+                    details.contains('wardrobe');
+              case 'Bathroom':
+                return category.contains('bathroom') ||
+                    details.contains('bathroom') ||
+                    details.contains('vanity');
+              case 'Others':
+                return !{
+                      'sofa',
+                      'tv unit',
+                      'chair',
+                      'table',
+                      'bed',
+                    }.contains(category) &&
+                    !details.contains('kitchen') &&
+                    !details.contains('bedroom') &&
+                    !details.contains('bathroom') &&
+                    !details.contains('wardrobe') &&
+                    !details.contains('vanity');
+              default:
+                return true;
+            }
+          }).toList();
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return roomFiltered;
+    return roomFiltered.where((product) {
+      return '${product.name} ${product.description} ${product.category}'
+          .toLowerCase()
+          .contains(query);
     }).toList();
   }
 
@@ -229,7 +263,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   .refreshProfile(),
                             );
                           },
-                          onSearchTap: () => context.push(AppRoutes.search),
+                          isSearchOpen: _isSearchOpen,
+                          onSearchTap: _toggleSearch,
                           onNotificationsTap: () =>
                               context.push(AppRoutes.notifications),
                           onMoreTap: (val) => _handleMoreMenu(context, val),
@@ -237,180 +272,246 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ),
 
-                    // Hero Banner (Design Your Dream Space - Above Special Offers)
-                    const SliverPadding(
-                      padding: EdgeInsets.fromLTRB(18, 14, 18, 0),
-                      sliver: SliverToBoxAdapter(child: _HeroDesignBanner()),
-                    ),
+                    if (_isSearchOpen) ...[
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: InlineSearchBar(
+                            key: const ValueKey('home-product-search'),
+                            controller: _searchController,
+                            autofocus: true,
+                            hintText: 'Search name, category or package',
+                            onChanged: (value) =>
+                                setState(() => _searchQuery = value),
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(22, 20, 22, 12),
+                        sliver: SliverToBoxAdapter(
+                          child: Text(
+                            'Search results (${products.length})',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      if (products.isEmpty)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Text(
+                              'No furniture found',
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+                          sliver: SliverGrid(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) => ProductCard(
+                                product: products[index],
+                                onTap: () => context.push(
+                                  AppRoutes.productDetails,
+                                  extra: products[index],
+                                ),
+                              ),
+                              childCount: products.length,
+                            ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: crossAxisCount,
+                                  crossAxisSpacing: 16,
+                                  mainAxisSpacing: 22,
+                                  childAspectRatio: 0.60,
+                                ),
+                          ),
+                        ),
+                    ] else ...[
+                      // Hero Banner (Design Your Dream Space - Above Special Offers)
+                      const SliverPadding(
+                        padding: EdgeInsets.fromLTRB(18, 14, 18, 0),
+                        sliver: SliverToBoxAdapter(child: _HeroDesignBanner()),
+                      ),
 
-                    // Room category shortcuts
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: _RoomCategoryBar(
-                          selectedRoom: _selectedRoom,
-                          onRoomSelected: (room) {
-                            setState(() {
-                              _selectedRoom = _selectedRoom == room ? '' : room;
-                            });
-                          },
+                      // Room category shortcuts
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: _RoomCategoryBar(
+                            selectedRoom: _selectedRoom,
+                            onRoomSelected: (room) {
+                              setState(() {
+                                _selectedRoom = _selectedRoom == room
+                                    ? ''
+                                    : room;
+                              });
+                            },
+                          ),
                         ),
                       ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
-                      sliver: SliverToBoxAdapter(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Categories',
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            IconButton(
-                              tooltip: 'Filter categories',
-                              icon: const Icon(
-                                Icons.tune_rounded,
-                                size: 20,
-                                color: AppColors.textSecondary,
-                              ),
-                              onPressed: _showCategoryFilter,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      sliver: SliverGrid(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final category = _categories[index];
-                          return _CategoryShortcut(
-                            category: category,
-                            onTap: () => context.push(
-                              AppRoutes.categoryProducts,
-                              extra: category.name,
-                            ),
-                          );
-                        }, childCount: _categories.length),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 4,
-                              mainAxisExtent: 108,
-                              crossAxisSpacing: 4,
-                              mainAxisSpacing: 8,
-                            ),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(22, 18, 22, 14),
-                      sliver: SliverToBoxAdapter(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Popular Categories',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
+                        sliver: SliverToBoxAdapter(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Categories',
                                 style: Theme.of(context).textTheme.titleLarge
                                     ?.copyWith(fontWeight: FontWeight.w700),
                               ),
-                            ),
-                            TextButton(
-                              onPressed: () => context.push(
-                                AppRoutes.categoryProducts,
-                                extra: 'All',
-                              ),
-                              style: TextButton.styleFrom(
+                              IconButton(
+                                tooltip: 'Filter categories',
+                                icon: const Icon(
+                                  Icons.tune_rounded,
+                                  size: 20,
+                                  color: AppColors.textSecondary,
+                                ),
+                                onPressed: _showCategoryFilter,
                                 padding: EdgeInsets.zero,
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
                               ),
-                              child: const Row(
-                                children: [
-                                  Text('See All'),
-                                  SizedBox(width: 4),
-                                  Icon(Icons.chevron_right_rounded, size: 20),
-                                ],
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: SizedBox(
-                        height: 150,
-                        child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 22),
-                          scrollDirection: Axis.horizontal,
-                          itemCount: Product.sampleProducts.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 12),
-                          itemBuilder: (context, index) {
-                            final product = Product.sampleProducts[index];
-                            return _PopularCategoryCard(
-                              product: product,
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        sliver: SliverGrid(
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final category = _categories[index];
+                            return _CategoryShortcut(
+                              category: category,
                               onTap: () => context.push(
                                 AppRoutes.categoryProducts,
-                                extra: product.category == 'Lamp'
-                                    ? 'Lighting'
-                                    : product.category,
+                                extra: category.name,
                               ),
                             );
-                          },
-                        ),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
-                      sliver: SliverToBoxAdapter(
-                        child: Text(
-                          'Popular Products',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                    if (products.isEmpty)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Text(
-                            'No furniture found',
-                            style: TextStyle(color: AppColors.textSecondary),
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
-                        sliver: SliverGrid(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) => ProductCard(
-                              product: products[index],
-                              onTap: () => context.push(
-                                AppRoutes.productDetails,
-                                extra: products[index],
-                              ),
-                            ),
-                            childCount: products.length,
-                          ),
+                          }, childCount: _categories.length),
                           gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: crossAxisCount,
-                                crossAxisSpacing: 16,
-                                mainAxisSpacing: 22,
-                                childAspectRatio: 0.60,
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 4,
+                                mainAxisExtent: 108,
+                                crossAxisSpacing: 4,
+                                mainAxisSpacing: 8,
                               ),
                         ),
                       ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(22, 18, 22, 14),
+                        sliver: SliverToBoxAdapter(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Popular Categories',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => context.push(
+                                  AppRoutes.categoryProducts,
+                                  extra: 'All',
+                                ),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Row(
+                                  children: [
+                                    Text('See All'),
+                                    SizedBox(width: 4),
+                                    Icon(Icons.chevron_right_rounded, size: 20),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: 150,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.symmetric(horizontal: 22),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: Product.sampleProducts.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 12),
+                            itemBuilder: (context, index) {
+                              final product = Product.sampleProducts[index];
+                              return _PopularCategoryCard(
+                                product: product,
+                                onTap: () => context.push(
+                                  AppRoutes.categoryProducts,
+                                  extra: product.category == 'Lamp'
+                                      ? 'Lighting'
+                                      : product.category,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
+                        sliver: SliverToBoxAdapter(
+                          child: Text(
+                            'Popular Products',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      if (products.isEmpty)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Text(
+                              'No furniture found',
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+                          sliver: SliverGrid(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) => ProductCard(
+                                product: products[index],
+                                onTap: () => context.push(
+                                  AppRoutes.productDetails,
+                                  extra: products[index],
+                                ),
+                              ),
+                              childCount: products.length,
+                            ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: crossAxisCount,
+                                  crossAxisSpacing: 16,
+                                  mainAxisSpacing: 22,
+                                  childAspectRatio: 0.60,
+                                ),
+                          ),
+                        ),
+                    ],
                   ],
                 );
               },
@@ -534,12 +635,14 @@ class _HouseIconPainter extends CustomPainter {
 class _BrandTopBar extends StatelessWidget {
   const _BrandTopBar({
     required this.onMenuTap,
+    required this.isSearchOpen,
     required this.onSearchTap,
     required this.onNotificationsTap,
     required this.onMoreTap,
   });
 
   final VoidCallback onMenuTap;
+  final bool isSearchOpen;
   final VoidCallback onSearchTap;
   final VoidCallback onNotificationsTap;
   final void Function(String) onMoreTap;
@@ -611,14 +714,14 @@ class _BrandTopBar extends StatelessWidget {
           ),
         ),
         IconButton(
-          icon: const Icon(
-            Icons.search_rounded,
+          icon: Icon(
+            isSearchOpen ? Icons.close_rounded : Icons.search_rounded,
             size: 24,
             color: AppColors.textPrimary,
           ),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-          tooltip: 'Search',
+          tooltip: isSearchOpen ? 'Close search' : 'Search',
           onPressed: onSearchTap,
         ),
         IconButton(

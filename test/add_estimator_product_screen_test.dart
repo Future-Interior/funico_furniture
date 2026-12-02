@@ -42,14 +42,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Create a product listing'), findsNothing);
+    expect(find.byTooltip('Manage existing products'), findsOneWidget);
+    expect(find.text('Product images'), findsOneWidget);
     expect(find.text('Package aur category'), findsOneWidget);
     expect(find.text('Product details'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Product images'),
+      find.text('Product name'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Product images'), findsOneWidget);
     expect(find.text('Product name'), findsOneWidget);
     expect(find.text('Price (₹)'), findsOneWidget);
     expect(find.text('Description'), findsOneWidget);

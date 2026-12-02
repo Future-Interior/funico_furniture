@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:funica/core/router/app_router.dart';
-import 'package:funica/features/estimator/views/add_estimator_product_screen.dart';
+import 'package:funica/features/estimator/views/add_estimator_product_catalog_screen.dart';
+import 'package:funica/features/estimator/models/estimator_model.dart';
+import 'package:funica/features/estimator/repositories/estimator_repository.dart';
 import 'package:funica/features/cart/viewmodels/cart_viewmodel.dart';
 import 'package:funica/features/home/views/home_screen.dart';
 import 'package:funica/features/home/views/main_shell_screen.dart';
@@ -111,6 +113,33 @@ void main() {
     },
   );
 
+  testWidgets('Home search opens inline and filters products', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: HomeScreen())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('home-product-search')), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.textContaining('Search results'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('home-product-search')),
+      'no matching furniture',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No furniture found'), findsOneWidget);
+  });
+
   testWidgets('Home drawer logout asks for confirmation', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
@@ -206,7 +235,7 @@ void main() {
         GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
         GoRoute(
           path: AppRoutes.addItem,
-          builder: (_, _) => const AddEstimatorProductScreen(),
+          builder: (_, _) => const AddEstimatorProductCatalogScreen(),
         ),
       ],
     );
@@ -217,6 +246,9 @@ void main() {
         overrides: [
           profileViewModelProvider.overrideWith(
             () => _HomeRoleProfileViewModel(UserRole.admin),
+          ),
+          estimatorRepositoryProvider.overrideWithValue(
+            _HomeCatalogEstimatorRepository(),
           ),
         ],
         child: MaterialApp.router(routerConfig: router),
@@ -229,7 +261,15 @@ void main() {
     await tester.tap(find.text('Add Item'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Product details'), findsOneWidget);
+    final basicPackage = find.byKey(const ValueKey('catalog-package-basic'));
+    expect(basicPackage, findsOneWidget);
+    expect(find.text('Product details'), findsNothing);
+    await tester.tap(basicPackage);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('catalog-room-basic-Hall')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('HelpCenterScreen renders with warm theme', (tester) async {
@@ -248,6 +288,20 @@ void main() {
     expect(find.text('Customer Service'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
   });
+}
+
+class _HomeCatalogEstimatorRepository extends EstimatorRepository {
+  @override
+  Stream<List<Product>> watchEstimatorProducts() async* {
+    yield Product.estimatorProducts;
+  }
+
+  @override
+  Future<List<PackageConfig>> fetchPackages() async =>
+      PackageConfig.allPackages;
+
+  @override
+  Future<List<BhkConfig>> fetchBhkConfigs() async => BhkConfig.allConfigs;
 }
 
 class _HomeRoleProfileViewModel extends ProfileViewModel {
