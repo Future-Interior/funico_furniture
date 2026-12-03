@@ -14,6 +14,7 @@ import '../../../core/services/firebase_image_cache_manager.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/inline_search_bar.dart';
 import '../../cart/viewmodels/cart_viewmodel.dart';
+import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 import '../models/estimator_model.dart';
 import '../models/estimator_room_categories.dart';
 import '../viewmodels/estimator_viewmodel.dart';
@@ -3270,7 +3271,7 @@ class _ProductsTabContentState extends ConsumerState<_ProductsTabContent> {
   }
 }
 
-class _EstimatorProductCard extends StatefulWidget {
+class _EstimatorProductCard extends ConsumerStatefulWidget {
   const _EstimatorProductCard({
     super.key,
     required this.product,
@@ -3307,10 +3308,11 @@ class _EstimatorProductCard extends StatefulWidget {
   final Future<void> Function() onCartDecrease;
 
   @override
-  State<_EstimatorProductCard> createState() => _EstimatorProductCardState();
+  ConsumerState<_EstimatorProductCard> createState() =>
+      _EstimatorProductCardState();
 }
 
-class _EstimatorProductCardState extends State<_EstimatorProductCard> {
+class _EstimatorProductCardState extends ConsumerState<_EstimatorProductCard> {
   int _imageIndex = 0;
   bool _dimensionsSwapped = false;
   late final TextEditingController _dimensionController;
@@ -3535,6 +3537,8 @@ class _EstimatorProductCardState extends State<_EstimatorProductCard> {
   Widget build(BuildContext context) {
     final product = widget.product;
     final package = widget.package;
+    final wishlist = ref.watch(wishlistViewModelProvider);
+    final isFavorite = wishlist.contains(product.id);
     final quantity = widget.quantity;
     final quoteQuantity = widget.quoteQuantity;
     final isCompared = widget.isCompared;
@@ -3625,6 +3629,39 @@ class _EstimatorProductCardState extends State<_EstimatorProductCard> {
                                       ),
                                     ),
                                   ),
+                          ),
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: GestureDetector(
+                              onTap: () => ref
+                                  .read(wishlistViewModelProvider.notifier)
+                                  .toggle(product),
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Color(0x1A000000),
+                                      blurRadius: 5,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  isFavorite
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  size: 17,
+                                  color: isFavorite
+                                      ? AppColors.error
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
                           ),
                           if (images.length > 1) ...[
                             // Top Counter Badge

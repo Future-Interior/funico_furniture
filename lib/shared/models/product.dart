@@ -15,6 +15,7 @@ class Product {
     this.rating = 0,
     this.soldCount = 0,
     this.description = '',
+    this.otherDetails = '',
     this.colors = const [],
     this.material = '',
     this.dimensions = '',
@@ -32,6 +33,7 @@ class Product {
   final double rating;
   final int soldCount;
   final String description;
+  final String otherDetails;
   final List<int> colors; // Color value, jaise 0xFFA0624A
   final String material;
   final String dimensions;
@@ -49,6 +51,7 @@ class Product {
     double? rating,
     int? soldCount,
     String? description,
+    String? otherDetails,
     List<int>? colors,
     String? material,
     String? dimensions,
@@ -66,6 +69,7 @@ class Product {
       rating: rating ?? this.rating,
       soldCount: soldCount ?? this.soldCount,
       description: description ?? this.description,
+      otherDetails: otherDetails ?? this.otherDetails,
       colors: colors ?? this.colors,
       material: material ?? this.material,
       dimensions: dimensions ?? this.dimensions,
@@ -88,6 +92,7 @@ class Product {
       rating: (map['rating'] as num?)?.toDouble() ?? 0,
       soldCount: (map['soldCount'] as num?)?.toInt() ?? 0,
       description: map['description'] as String? ?? '',
+      otherDetails: map['otherDetails'] as String? ?? '',
       colors: List<int>.from(map['colors'] as List? ?? const []),
       material: map['material'] as String? ?? '',
       dimensions: map['dimensions'] as String? ?? '',
@@ -108,6 +113,7 @@ class Product {
       'rating': rating,
       'soldCount': soldCount,
       'description': description,
+      'otherDetails': otherDetails,
       'colors': colors,
       'material': material,
       'dimensions': dimensions,

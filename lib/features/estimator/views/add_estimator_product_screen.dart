@@ -32,12 +32,16 @@ class AddEstimatorProductScreen extends ConsumerStatefulWidget {
 
 class _AddEstimatorProductScreenState
     extends ConsumerState<AddEstimatorProductScreen> {
+  static const _maxProductImages = 10;
+
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _priceController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _materialController = TextEditingController();
-  final _dimensionsController = TextEditingController();
+  final _otherDetailsController = TextEditingController();
+  final _lengthController = TextEditingController();
+  final _heightController = TextEditingController();
   final _imagePicker = ImagePicker();
   final List<_ProductImageDraft> _images = [];
 
@@ -59,19 +63,101 @@ class _AddEstimatorProductScreenState
           ..sort();
     final roomCategory = widget.initialRoomCategory;
     if (roomCategory == null) return categories;
-    final roomCategories = categories
+    final roomProductsCategories = categories
         .where(
           (category) =>
               EstimatorRoomCategories.roomForCategory(category) == roomCategory,
         )
         .toList();
-    return roomCategories.isEmpty ? categories : roomCategories;
+    final roomOptions =
+        EstimatorRoomCategories.categoryOptionsByRoom[roomCategory] ??
+        const <String>[];
+    if (roomOptions.isEmpty && roomProductsCategories.isEmpty) {
+      return categories;
+    }
+    return {...roomOptions, ...roomProductsCategories}.toList();
   }
 
   PackageConfig get _selectedPackage => PackageConfig.allPackages.firstWhere(
     (package) => package.id == _packageId,
     orElse: () => PackageConfig.allPackages.first,
   );
+
+  Future<T?> _showRightAlignedMenu<T>(
+    BuildContext anchorContext,
+    List<PopupMenuEntry<T>> items, {
+    required double preferredWidth,
+  }) {
+    final anchorBox = anchorContext.findRenderObject()! as RenderBox;
+    final overlayBox =
+        Overlay.of(anchorContext).context.findRenderObject()! as RenderBox;
+    final anchorTopLeft = anchorBox.localToGlobal(
+      Offset.zero,
+      ancestor: overlayBox,
+    );
+    final anchorRect = anchorTopLeft & anchorBox.size;
+    final menuWidth = anchorBox.size.width < preferredWidth
+        ? anchorBox.size.width
+        : preferredWidth;
+
+    return showMenu<T>(
+      context: anchorContext,
+      positionBuilder: (_, constraints) => RelativeRect.fromLTRB(
+        constraints.biggest.width - menuWidth - 8,
+        anchorRect.bottom,
+        8,
+        constraints.biggest.height - anchorRect.bottom,
+      ),
+      constraints: BoxConstraints(
+        minWidth: menuWidth,
+        maxWidth: menuWidth,
+        maxHeight: 160,
+      ),
+      color: AppColors.surface,
+      elevation: 8,
+      menuPadding: const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      items: items,
+    );
+  }
+
+  Future<void> _showCategoryMenu(
+    BuildContext anchorContext,
+    FormFieldState<String> fieldState,
+    List<String> options,
+  ) async {
+    final selectedCategory = await _showRightAlignedMenu<String>(
+      anchorContext,
+      [
+        for (final option in options)
+          PopupMenuItem<String>(
+            key: ValueKey('product-category-option-$option'),
+            value: option,
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.centerLeft,
+              child: Text(
+                option,
+                style: GoogleFonts.urbanist(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+      ],
+      preferredWidth: 180,
+    );
+
+    if (selectedCategory == null || !mounted) return;
+    fieldState.didChange(selectedCategory);
+    setState(() => _category = selectedCategory);
+  }
 
   @override
   void initState() {
@@ -97,50 +183,80 @@ class _AddEstimatorProductScreenState
     _priceController.dispose();
     _descriptionController.dispose();
     _materialController.dispose();
-    _dimensionsController.dispose();
+    _otherDetailsController.dispose();
+    _lengthController.dispose();
+    _heightController.dispose();
     for (final image in _images) {
       image.dispose();
     }
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    try {
-      final file = await _imagePicker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 85,
-      );
-      if (file == null) return;
+  Future<void> _pickImages() async {
+    final remaining = _maxProductImages - _images.length;
+    if (remaining <= 0) return;
 
-      final bytes = await file.readAsBytes();
+    try {
+      final files = await _imagePicker.pickMultiImage(
+        imageQuality: 85,
+        limit: remaining,
+      );
+      if (files.isEmpty) return;
+
+      final selectedFiles = files.take(remaining).toList();
+      final imageBytes = <Uint8List>[];
+      for (final file in selectedFiles) {
+        imageBytes.add(await file.readAsBytes());
+      }
       if (!mounted) return;
+
       final usedLabels = _images
           .map((image) => image.labelController.text.trim().toLowerCase())
           .toSet();
       final defaultLabels = ['1BHK', '2BHK', '3BHK'];
-      final nextLabel = defaultLabels.where(
-        (label) => !usedLabels.contains(label.toLowerCase()),
-      );
-      setState(() {
-        _images.add(
+      final newImages = <_ProductImageDraft>[];
+      var designIndex = _images.length + 1;
+      for (var index = 0; index < selectedFiles.length; index++) {
+        final nextLabels = defaultLabels.where(
+          (label) => !usedLabels.contains(label.toLowerCase()),
+        );
+        final label = nextLabels.isNotEmpty
+            ? nextLabels.first
+            : _nextDesignLabel(usedLabels, designIndex++);
+        usedLabels.add(label.toLowerCase());
+        newImages.add(
           _ProductImageDraft(
-            file: file,
-            bytes: bytes,
-            label: nextLabel.isNotEmpty
-                ? nextLabel.first
-                : 'Design ${_images.length + 1}',
+            file: selectedFiles[index],
+            bytes: imageBytes[index],
+            label: label,
           ),
         );
+      }
+      setState(() {
+        _images.addAll(newImages);
         _errorMessage = null;
       });
+      if (files.length > remaining) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Maximum 10 images allowed.')),
+        );
+      }
     } catch (error, stackTrace) {
-      debugPrint('Could not select estimator product image: $error');
+      debugPrint('Could not select estimator product images: $error');
       debugPrintStack(stackTrace: stackTrace);
       if (!mounted) return;
       setState(
-        () => _errorMessage = 'Image select nahi ho paayi. Dobara try karein.',
+        () => _errorMessage = 'Images select nahi ho paayi. Dobara try karein.',
       );
     }
+  }
+
+  String _nextDesignLabel(Set<String> usedLabels, int startIndex) {
+    var index = startIndex;
+    while (usedLabels.contains('design $index')) {
+      index++;
+    }
+    return 'Design $index';
   }
 
   void _removeImage(_ProductImageDraft image) {
@@ -181,7 +297,12 @@ class _AddEstimatorProductScreenState
         image: '',
         description: _descriptionController.text.trim(),
         material: _materialController.text.trim(),
-        dimensions: _dimensionsController.text.trim(),
+        otherDetails: _otherDetailsController.text.trim(),
+        dimensions:
+            _lengthController.text.trim().isEmpty &&
+                _heightController.text.trim().isEmpty
+            ? ''
+            : '(L × H) ${_lengthController.text.trim()} × ${_heightController.text.trim()}',
         packageId: _selectedPackage.id,
         packageTitle: _selectedPackage.title,
       );
@@ -266,7 +387,7 @@ class _AddEstimatorProductScreenState
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'Har image ko 1BHK, 2BHK, 3BHK ya apna label dein.',
+                          'Select up to 10 images. Har image ko 1BHK, 2BHK, 3BHK ya apna label dein.',
                           style: GoogleFonts.urbanist(
                             color: const Color(0xFF64748B),
                             fontSize: 13,
@@ -278,9 +399,12 @@ class _AddEstimatorProductScreenState
                           const SizedBox(height: 10),
                         ],
                         OutlinedButton.icon(
-                          onPressed: _isSaving ? null : _pickImage,
+                          onPressed:
+                              _isSaving || _images.length >= _maxProductImages
+                              ? null
+                              : _pickImages,
                           icon: const Icon(Icons.add_photo_alternate_outlined),
-                          label: const Text('Image add karein'),
+                          label: const Text('Add Image'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.primary,
                             backgroundColor: const Color(0xFFFFF8F3),
@@ -300,48 +424,131 @@ class _AddEstimatorProductScreenState
                     icon: Icons.category_outlined,
                     child: Column(
                       children: [
-                        DropdownButtonFormField<String>(
+                        FormField<String>(
                           key: const ValueKey('product-package'),
                           initialValue: _packageId,
-                          isExpanded: true,
-                          decoration: _inputDecoration('Package'),
-                          items: PackageConfig.allPackages
-                              .map(
-                                (package) => DropdownMenuItem(
-                                  value: package.id,
-                                  child: Text(package.title),
+                          builder: (fieldState) => Builder(
+                            builder: (fieldContext) => InkWell(
+                              key: const ValueKey('product-package-selector'),
+                              borderRadius: BorderRadius.circular(13),
+                              onTap: _isSaving
+                                  ? null
+                                  : () async {
+                                      final selectedPackageId =
+                                          await _showRightAlignedMenu<
+                                            String
+                                          >(fieldContext, [
+                                            for (final package
+                                                in PackageConfig.allPackages)
+                                              PopupMenuItem<String>(
+                                                key: ValueKey(
+                                                  'product-package-option-${package.id}',
+                                                ),
+                                                value: package.id,
+                                                height: 48,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                    ),
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 12,
+                                                      ),
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  child: Text(
+                                                    package.title,
+                                                    style: GoogleFonts.urbanist(
+                                                      color:
+                                                          AppColors.textPrimary,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ], preferredWidth: 180);
+                                      if (selectedPackageId == null ||
+                                          !mounted) {
+                                        return;
+                                      }
+                                      fieldState.didChange(selectedPackageId);
+                                      setState(() {
+                                        _packageId = selectedPackageId;
+                                        _category = null;
+                                      });
+                                    },
+                              child: InputDecorator(
+                                isEmpty: false,
+                                decoration: _inputDecoration('Package'),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        _selectedPackage.title,
+                                        style: GoogleFonts.urbanist(
+                                          color: AppColors.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ],
                                 ),
-                              )
-                              .toList(),
-                          onChanged: _isSaving
-                              ? null
-                              : (value) {
-                                  if (value == null) return;
-                                  setState(() {
-                                    _packageId = value;
-                                    _category = null;
-                                  });
-                                },
+                              ),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 14),
-                        DropdownButtonFormField<String>(
+                        FormField<String>(
                           key: ValueKey('product-category-$_packageId'),
                           initialValue: _category,
-                          isExpanded: true,
-                          decoration: _inputDecoration('Product category'),
-                          items: categories
-                              .map(
-                                (category) => DropdownMenuItem(
-                                  value: category,
-                                  child: Text(category),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: _isSaving
-                              ? null
-                              : (value) => setState(() => _category = value),
                           validator: (value) =>
                               value == null ? 'Category select karein' : null,
+                          builder: (fieldState) => Builder(
+                            builder: (fieldContext) => InkWell(
+                              key: const ValueKey('product-category-selector'),
+                              borderRadius: BorderRadius.circular(13),
+                              onTap: _isSaving
+                                  ? null
+                                  : () => _showCategoryMenu(
+                                      fieldContext,
+                                      fieldState,
+                                      categories,
+                                    ),
+                              child: InputDecorator(
+                                isEmpty: false,
+                                decoration: _inputDecoration('Product category')
+                                    .copyWith(
+                                      errorText: fieldState.errorText,
+                                      enabled: !_isSaving,
+                                    ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        fieldState.value ?? 'Select a category',
+                                        style: GoogleFonts.urbanist(
+                                          color: fieldState.value == null
+                                              ? AppColors.textHint
+                                              : AppColors.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -378,6 +585,58 @@ class _AddEstimatorProductScreenState
                           },
                         ),
                         const SizedBox(height: 14),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Dimensions (optional)',
+                            style: GoogleFonts.urbanist(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _textField(
+                                controller: _lengthController,
+                                label: 'Length',
+                                prefixIcon: Icons.straighten_rounded,
+                                hintText: 'e.g. 8.5 ft',
+                                validator: (value) {
+                                  if (_heightController.text
+                                          .trim()
+                                          .isNotEmpty &&
+                                      (value == null || value.trim().isEmpty)) {
+                                    return 'Enter length';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _textField(
+                                controller: _heightController,
+                                label: 'Height',
+                                prefixIcon: Icons.height_rounded,
+                                hintText: 'e.g. 4.0 ft',
+                                validator: (value) {
+                                  if (_lengthController.text
+                                          .trim()
+                                          .isNotEmpty &&
+                                      (value == null || value.trim().isEmpty)) {
+                                    return 'Enter height';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
                         _textField(
                           controller: _descriptionController,
                           label: 'Description',
@@ -396,9 +655,10 @@ class _AddEstimatorProductScreenState
                         ),
                         const SizedBox(height: 14),
                         _textField(
-                          controller: _dimensionsController,
-                          label: 'Dimensions (optional)',
-                          prefixIcon: Icons.straighten_rounded,
+                          controller: _otherDetailsController,
+                          label: 'Other details (optional)',
+                          prefixIcon: Icons.info_outline_rounded,
+                          maxLines: 3,
                         ),
                       ],
                     ),
@@ -541,6 +801,7 @@ class _AddEstimatorProductScreenState
     IconData? prefixIcon,
     String? Function(String?)? validator,
     TextInputType? keyboardType,
+    String? hintText,
     int maxLines = 1,
   }) {
     return TextFormField(
@@ -549,13 +810,22 @@ class _AddEstimatorProductScreenState
       validator: validator,
       keyboardType: keyboardType,
       maxLines: maxLines,
-      decoration: _inputDecoration(label, prefixIcon: prefixIcon),
+      decoration: _inputDecoration(
+        label,
+        prefixIcon: prefixIcon,
+        hintText: hintText,
+      ),
     );
   }
 
-  InputDecoration _inputDecoration(String label, {IconData? prefixIcon}) {
+  InputDecoration _inputDecoration(
+    String label, {
+    IconData? prefixIcon,
+    String? hintText,
+  }) {
     return InputDecoration(
       labelText: label,
+      hintText: hintText,
       prefixIcon: prefixIcon == null
           ? null
           : Icon(prefixIcon, color: AppColors.textHint, size: 20),

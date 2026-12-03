@@ -269,14 +269,16 @@ void main() {
       expect(find.text('₹3,200'), findsOneWidget);
       expect(find.text('₹4,080'), findsOneWidget);
       final cartItem = container.read(cartViewModelProvider).items.first;
+      final cartCard = find.byKey(ValueKey('cart-item-card-${cartItem.id}'));
+      expect(tester.getSize(cartCard).height, lessThan(150));
       final quantityControl = find.byKey(
         ValueKey('cart-quantity-control-${cartItem.id}'),
       );
-      expect(tester.getSize(quantityControl).height, 30);
+      expect(tester.getSize(quantityControl).height, 28);
       final deleteControl = find.byKey(
         ValueKey('cart-remove-button-${cartItem.id}'),
       );
-      expect(tester.getSize(deleteControl), const Size(34, 34));
+      expect(tester.getSize(deleteControl), const Size(30, 30));
       expect(find.byTooltip('Remove item'), findsOneWidget);
     });
 

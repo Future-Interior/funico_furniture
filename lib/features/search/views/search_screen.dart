@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
@@ -6,15 +7,16 @@ import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/product_card.dart';
 import '../../../shared/widgets/inline_search_bar.dart';
+import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
-class SearchScreen extends StatefulWidget {
+class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _searchController = TextEditingController();
   String _query = '';
 
@@ -37,6 +39,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final wishlist = ref.watch(wishlistViewModelProvider);
     final results = _results;
 
     return Scaffold(
@@ -111,6 +114,12 @@ class _SearchScreenState extends State<SearchScreen> {
                                   final product = results[index];
                                   return ProductCard(
                                     product: product,
+                                    isFavorite: wishlist.contains(product.id),
+                                    onFavoriteTap: () => ref
+                                        .read(
+                                          wishlistViewModelProvider.notifier,
+                                        )
+                                        .toggle(product),
                                     onTap: () => context.push(
                                       AppRoutes.productDetails,
                                       extra: product,

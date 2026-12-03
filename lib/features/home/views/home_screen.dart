@@ -19,6 +19,7 @@ import '../../../shared/widgets/product_card.dart';
 import '../../../shared/widgets/inline_search_bar.dart';
 import '../models/special_offer.dart';
 import '../../profile/viewmodels/profile_viewmodel.dart';
+import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -208,6 +209,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final products = _visibleProducts;
+    final wishlist = ref.watch(wishlistViewModelProvider);
     final user = Firebase.apps.isNotEmpty
         ? FirebaseAuth.instance.currentUser
         : null;
@@ -313,6 +315,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             delegate: SliverChildBuilderDelegate(
                               (context, index) => ProductCard(
                                 product: products[index],
+                                isFavorite: wishlist.contains(
+                                  products[index].id,
+                                ),
+                                onFavoriteTap: () => ref
+                                    .read(wishlistViewModelProvider.notifier)
+                                    .toggle(products[index]),
                                 onTap: () => context.push(
                                   AppRoutes.productDetails,
                                   extra: products[index],
@@ -495,6 +503,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             delegate: SliverChildBuilderDelegate(
                               (context, index) => ProductCard(
                                 product: products[index],
+                                isFavorite: wishlist.contains(
+                                  products[index].id,
+                                ),
+                                onFavoriteTap: () => ref
+                                    .read(wishlistViewModelProvider.notifier)
+                                    .toggle(products[index]),
                                 onTap: () => context.push(
                                   AppRoutes.productDetails,
                                   extra: products[index],

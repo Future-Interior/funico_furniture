@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/product_card.dart';
+import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
-class CategoryListScreen extends StatelessWidget {
+class CategoryListScreen extends ConsumerWidget {
   const CategoryListScreen({required this.category, super.key});
 
   final String category;
@@ -257,7 +259,8 @@ class CategoryListScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wishlist = ref.watch(wishlistViewModelProvider);
     final productCategory = category == 'Lighting' ? 'Lamp' : category;
     final categoryProducts = category == 'All'
         ? Product.sampleProducts
@@ -300,6 +303,10 @@ class CategoryListScreen extends StatelessWidget {
                           final product = products[index];
                           return ProductCard(
                             product: product,
+                            isFavorite: wishlist.contains(product.id),
+                            onFavoriteTap: () => ref
+                                .read(wishlistViewModelProvider.notifier)
+                                .toggle(product),
                             onTap: () => context.push(
                               AppRoutes.productDetails,
                               extra: product,

@@ -12,6 +12,7 @@ import '../../profile/viewmodels/profile_viewmodel.dart';
 import '../models/estimator_model.dart';
 import '../models/estimator_room_categories.dart';
 import '../viewmodels/estimator_viewmodel.dart';
+import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
 class AddEstimatorProductCatalogScreen extends ConsumerStatefulWidget {
   const AddEstimatorProductCatalogScreen({super.key});
@@ -459,12 +460,54 @@ class _AddEstimatorProductCatalogScreenState
   }
 
   Widget _productTile(Product product) {
+    final wishlist = ref.watch(wishlistViewModelProvider);
+    final isFavorite = wishlist.contains(product.id);
     return ListTile(
       key: ValueKey('catalog-product-${product.id}'),
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(10),
-        child: SizedBox(width: 48, height: 48, child: _productImage(product)),
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _productImage(product),
+              Positioned(
+                top: 2,
+                right: 2,
+                child: GestureDetector(
+                  onTap: () => ref
+                      .read(wishlistViewModelProvider.notifier)
+                      .toggle(product),
+                  child: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x1A000000),
+                          blurRadius: 4,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      isFavorite ? Icons.favorite : Icons.favorite_border,
+                      size: 12,
+                      color: isFavorite
+                          ? AppColors.error
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
       title: Text(
         product.name,

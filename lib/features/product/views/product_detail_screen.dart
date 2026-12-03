@@ -9,22 +9,23 @@ import '../../../core/utils/formatters.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/product_card.dart';
 import '../../cart/viewmodels/cart_viewmodel.dart';
+import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
-class ProductDetailScreen extends StatefulWidget {
+class ProductDetailScreen extends ConsumerStatefulWidget {
   const ProductDetailScreen({required this.product, super.key});
 
   final Product product;
 
   @override
-  State<ProductDetailScreen> createState() => _ProductDetailScreenState();
+  ConsumerState<ProductDetailScreen> createState() =>
+      _ProductDetailScreenState();
 }
 
-class _ProductDetailScreenState extends State<ProductDetailScreen> {
+class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   late final PageController _pageController;
   int _selectedImage = 0;
   int _selectedColorIndex = 0;
   int _quantity = 1;
-  bool _isFavorite = false;
   bool _isDescriptionExpanded = false;
 
   static const List<int> _defaultColors = [
@@ -130,6 +131,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final product = widget.product;
+    final wishlist = ref.watch(wishlistViewModelProvider);
+    final isFavorite = wishlist.contains(product.id);
     final images = _images;
     final colorsList = _colors;
     final description = _description;
@@ -226,18 +229,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       ),
                       IconButton(
                         icon: Icon(
-                          _isFavorite
+                          isFavorite
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
-                          color: _isFavorite
+                          color: isFavorite
                               ? AppColors.error
                               : AppColors.textPrimary,
                           size: 26,
                         ),
                         tooltip: 'Favorite',
-                        onPressed: () {
-                          setState(() => _isFavorite = !_isFavorite);
-                        },
+                        onPressed: () => ref
+                            .read(wishlistViewModelProvider.notifier)
+                            .toggle(product),
                       ),
                     ],
                   ),

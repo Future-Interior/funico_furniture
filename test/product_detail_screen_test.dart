@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funica/features/product/views/product_detail_screen.dart';
 import 'package:funica/shared/models/product.dart';
@@ -17,7 +18,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(home: ProductDetailScreen(product: product)),
+      ProviderScope(
+        child: MaterialApp(home: ProductDetailScreen(product: product)),
+      ),
     );
 
     final cachedImage = tester.widget<CachedNetworkImage>(
@@ -31,8 +34,10 @@ void main() {
 
   testWidgets('selecting a color updates the selected swatch', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: ProductDetailScreen(product: Product.sampleProducts.first),
+      ProviderScope(
+        child: MaterialApp(
+          home: ProductDetailScreen(product: Product.sampleProducts.first),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -68,8 +73,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: ProductDetailScreen(product: Product.sampleProducts.first),
+      ProviderScope(
+        child: MaterialApp(
+          home: ProductDetailScreen(product: Product.sampleProducts.first),
+        ),
       ),
     );
     await tester.pumpAndSettle();

@@ -471,10 +471,11 @@ class _CartItemCard extends StatelessWidget {
               : 'Commercial Ply • Matte Laminate');
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      key: ValueKey('cart-item-card-${item.id}'),
+      padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFEBEBEB), width: 1),
         boxShadow: [
           BoxShadow(
@@ -489,15 +490,15 @@ class _CartItemCard extends StatelessWidget {
         children: [
           // Left Product Thumbnail Image
           ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
             child: Container(
-              width: 82,
-              height: 82,
+              width: 70,
+              height: 70,
               color: const Color(0xFFF3F4F6),
               child: _buildThumb(product.image),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
           // Right Product Details Column
           Expanded(
@@ -530,8 +531,8 @@ class _CartItemCard extends StatelessWidget {
                       style: IconButton.styleFrom(
                         foregroundColor: const Color(0xFFDC2626),
                         backgroundColor: const Color(0xFFFFF1F2),
-                        minimumSize: const Size(34, 34),
-                        maximumSize: const Size(34, 34),
+                        minimumSize: const Size(30, 30),
+                        maximumSize: const Size(30, 30),
                         padding: EdgeInsets.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: const CircleBorder(),
@@ -539,7 +540,7 @@ class _CartItemCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
 
                 // Material / Category subtitle
                 Text(
@@ -552,7 +553,7 @@ class _CartItemCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 3),
 
                 // Package pill badge
                 Container(
@@ -573,7 +574,7 @@ class _CartItemCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 7),
+                const SizedBox(height: 4),
 
                 // Price and Quantity counter pill
                 Row(
@@ -590,7 +591,7 @@ class _CartItemCard extends StatelessWidget {
                     const Spacer(),
                     Container(
                       key: ValueKey('cart-quantity-control-${item.id}'),
-                      height: 30,
+                      height: 28,
                       decoration: BoxDecoration(
                         color: const Color(0xFFF7F8FA),
                         borderRadius: BorderRadius.circular(12),
@@ -667,7 +668,7 @@ class _CartItemCard extends StatelessWidget {
                     style: TextButton.styleFrom(
                       foregroundColor: const Color(0xFFFF5722),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 30),
+                      minimumSize: const Size(0, 26),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     icon: const Icon(Icons.shopping_bag_outlined, size: 14),
