@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funica/features/estimator/models/estimator_room_categories.dart';
+import 'package:funica/features/estimator/repositories/estimator_repository.dart';
 import 'package:funica/features/estimator/views/add_estimator_product_screen.dart';
 import 'package:funica/features/profile/viewmodels/profile_viewmodel.dart';
 import 'package:funica/shared/enums/user_role.dart';
@@ -27,6 +28,42 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Save item'), findsNothing);
+  });
+
+  testWidgets('Product category includes live room-catalog categories', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileViewModelProvider.overrideWith(
+            () => _TestProfileViewModel(UserRole.admin),
+          ),
+          estimatorRepositoryProvider.overrideWithValue(
+            _LiveCategoryEstimatorRepository(),
+          ),
+        ],
+        child: const MaterialApp(
+          home: AddEstimatorProductScreen(initialRoomCategory: 'Hall'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final categorySelector = find.byKey(
+      const ValueKey('product-category-selector'),
+    );
+    await tester.ensureVisible(categorySelector);
+    await tester.pumpAndSettle();
+    await tester.tap(categorySelector);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(
+        const ValueKey('product-category-option-Custom Kitchen Option'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Hall category includes its furniture and finish options', (
@@ -310,7 +347,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Create a product listing'), findsNothing);
-    expect(find.byTooltip('Manage existing products'), findsOneWidget);
+    expect(find.byTooltip('Manage existing products'), findsNothing);
     expect(find.text('Product images'), findsOneWidget);
     expect(find.text('Package aur category'), findsOneWidget);
     expect(find.text('Product details'), findsOneWidget);
@@ -375,4 +412,21 @@ class _TestProfileViewModel extends ProfileViewModel {
   ProfileState build() => ProfileState(
     userProfile: UserProfile(uid: 'test-user', name: 'Test User', role: role),
   );
+}
+
+class _LiveCategoryEstimatorRepository extends EstimatorRepository {
+  @override
+  Stream<List<Product>> watchEstimatorProducts() async* {
+    yield [
+      ...Product.estimatorProducts,
+      Product(
+        id: 'custom-kitchen-option',
+        name: 'Custom kitchen item',
+        category: 'Custom Kitchen Option',
+        price: 100,
+        image: '',
+        packageId: 'basic',
+      ),
+    ];
+  }
 }

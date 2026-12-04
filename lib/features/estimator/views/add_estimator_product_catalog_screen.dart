@@ -11,6 +11,7 @@ import '../../../shared/widgets/inline_search_bar.dart';
 import '../../profile/viewmodels/profile_viewmodel.dart';
 import '../models/estimator_model.dart';
 import '../models/estimator_room_categories.dart';
+import '../repositories/estimator_repository.dart';
 import '../viewmodels/estimator_viewmodel.dart';
 import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
@@ -44,6 +45,42 @@ class _AddEstimatorProductCatalogScreenState
         _isSearchOpen = true;
       }
     });
+  }
+
+  Future<void> _editProduct(Product product) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _EditCatalogProductDialog(
+        product: product,
+        onSave: (updatedProduct) => _saveProduct(dialogContext, updatedProduct),
+      ),
+    );
+  }
+
+  Future<bool> _saveProduct(BuildContext dialogContext, Product product) async {
+    try {
+      await ref
+          .read(estimatorRepositoryProvider)
+          .updateEstimatorProduct(product);
+      if (!mounted || !dialogContext.mounted) return false;
+      Navigator.of(dialogContext).pop();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Product details updated.')));
+      return true;
+    } catch (error, stackTrace) {
+      debugPrint('Could not update estimator product: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Product could not be updated. Check Firebase permissions and try again.',
+          ),
+        ),
+      );
+      return false;
+    }
   }
 
   @override
@@ -289,15 +326,15 @@ class _AddEstimatorProductCatalogScreenState
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.small(
+      floatingActionButton: FloatingActionButton(
         key: const ValueKey('add-item-form-button'),
         tooltip: 'Add item',
         onPressed: () => context.push(AppRoutes.addItemForm),
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.onPrimary,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-        child: const Icon(Icons.add_rounded, size: 28),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: const Icon(Icons.add_rounded, size: 32),
       ),
     );
   }
@@ -464,6 +501,7 @@ class _AddEstimatorProductCatalogScreenState
     final isFavorite = wishlist.contains(product.id);
     return ListTile(
       key: ValueKey('catalog-product-${product.id}'),
+      onTap: () => _editProduct(product),
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(10),
@@ -556,3 +594,287 @@ class _AddEstimatorProductCatalogScreenState
     );
   }
 }
+
+class _EditCatalogProductDialog extends StatefulWidget {
+  const _EditCatalogProductDialog({
+    required this.product,
+    required this.onSave,
+  });
+
+  final Product product;
+  final Future<bool> Function(Product product) onSave;
+
+  @override
+  State<_EditCatalogProductDialog> createState() =>
+      _EditCatalogProductDialogState();
+}
+
+class _EditCatalogProductDialogState extends State<_EditCatalogProductDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _priceController;
+  late final TextEditingController _descriptionController;
+  late final TextEditingController _lengthController;
+  late final TextEditingController _heightController;
+  late final TextEditingController _materialController;
+  late final TextEditingController _otherDetailsController;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final dimensions = widget.product.dimensions.replaceFirst(
+      RegExp(r'^\([^)]*\)\s*'),
+      '',
+    );
+    final dimensionParts = dimensions.split(RegExp(r'\s*[×xX]\s*'));
+    _nameController = TextEditingController(text: widget.product.name);
+    _priceController = TextEditingController(
+      text: _formatProductPrice(widget.product.price),
+    );
+    _descriptionController = TextEditingController(
+      text: widget.product.description,
+    );
+    _lengthController = TextEditingController(
+      text: dimensionParts.isEmpty ? '' : dimensionParts.first.trim(),
+    );
+    _heightController = TextEditingController(
+      text: dimensionParts.length < 2 ? '' : dimensionParts[1].trim(),
+    );
+    _materialController = TextEditingController(text: widget.product.material);
+    _otherDetailsController = TextEditingController(
+      text: widget.product.otherDetails,
+    );
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _priceController.dispose();
+    _descriptionController.dispose();
+    _lengthController.dispose();
+    _heightController.dispose();
+    _materialController.dispose();
+    _otherDetailsController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
+    final length = _lengthController.text.trim();
+    final height = _heightController.text.trim();
+    final dimensions = length.isEmpty && height.isEmpty
+        ? ''
+        : '(L × H) $length × $height';
+    final saved = await widget.onSave(
+      widget.product.copyWith(
+        name: _nameController.text.trim(),
+        price: double.parse(_priceController.text.trim()),
+        description: _descriptionController.text.trim(),
+        dimensions: dimensions,
+        material: _materialController.text.trim(),
+        otherDetails: _otherDetailsController.text.trim(),
+      ),
+    );
+    if (mounted && !saved) setState(() => _isSaving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        'Edit product details',
+        style: GoogleFonts.urbanist(fontWeight: FontWeight.w800),
+      ),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 460,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+        ),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        key: const ValueKey('catalog-edit-product-image'),
+                        width: 80,
+                        height: 80,
+                        child: _productImagePreview(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.product.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.urbanist(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${widget.product.category} · ${widget.product.packageTitle}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.urbanist(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  key: const ValueKey('catalog-edit-product-name'),
+                  controller: _nameController,
+                  enabled: !_isSaving,
+                  decoration: _catalogEditInputDecoration('Product name'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Product name is required'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('catalog-edit-product-price'),
+                  controller: _priceController,
+                  enabled: !_isSaving,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: _catalogEditInputDecoration('Price (₹)'),
+                  validator: (value) {
+                    final price = double.tryParse(value?.trim() ?? '');
+                    if (price == null || price < Product.minimumPrice) {
+                      return 'Enter a price of at least ₹${Product.minimumPrice.toInt()}';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('catalog-edit-product-description'),
+                  controller: _descriptionController,
+                  enabled: !_isSaving,
+                  maxLines: 3,
+                  decoration: _catalogEditInputDecoration('Description'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('catalog-edit-product-length'),
+                  controller: _lengthController,
+                  enabled: !_isSaving,
+                  decoration: _catalogEditInputDecoration('Length'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('catalog-edit-product-height'),
+                  controller: _heightController,
+                  enabled: !_isSaving,
+                  decoration: _catalogEditInputDecoration('Height'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('catalog-edit-product-material'),
+                  controller: _materialController,
+                  enabled: !_isSaving,
+                  decoration: _catalogEditInputDecoration('Material'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('catalog-edit-product-other-details'),
+                  controller: _otherDetailsController,
+                  enabled: !_isSaving,
+                  maxLines: 3,
+                  decoration: _catalogEditInputDecoration('Other details'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _isSaving ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Save changes'),
+        ),
+      ],
+    );
+  }
+
+  Widget _productImagePreview() {
+    final image = widget.product.image.isNotEmpty
+        ? widget.product.image
+        : widget.product.images.isNotEmpty
+        ? widget.product.images.first
+        : '';
+    if (image.startsWith('http')) {
+      return CachedNetworkImage(
+        imageUrl: image,
+        fit: BoxFit.cover,
+        placeholder: (_, _) => _productImagePlaceholder(),
+        errorWidget: (_, _, _) => _productImagePlaceholder(),
+      );
+    }
+    if (image.isNotEmpty) {
+      return Image.asset(
+        image,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _productImagePlaceholder(),
+      );
+    }
+    return _productImagePlaceholder();
+  }
+
+  Widget _productImagePlaceholder() {
+    return const ColoredBox(
+      color: AppColors.accentLight,
+      child: Icon(Icons.chair_alt_outlined, color: AppColors.primary, size: 32),
+    );
+  }
+}
+
+InputDecoration _catalogEditInputDecoration(String label) {
+  return InputDecoration(
+    labelText: label,
+    filled: true,
+    fillColor: const Color(0xFFFFFCFA),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: AppColors.border),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+    ),
+  );
+}
+
+String _formatProductPrice(double price) => price == price.roundToDouble()
+    ? price.toInt().toString()
+    : price.toStringAsFixed(2);

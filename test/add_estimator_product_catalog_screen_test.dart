@@ -54,14 +54,15 @@ void main() {
     final addButton = tester.widget<FloatingActionButton>(
       find.byKey(const ValueKey('add-item-form-button')),
     );
-    expect((addButton.child as Icon).size, 28);
+    expect((addButton.child as Icon).size, 32);
+    expect(addButton.mini, isFalse);
     await tester.tap(find.byTooltip('Add item'));
     await tester.pumpAndSettle();
 
     expect(find.text('Product images'), findsOneWidget);
   });
 
-  testWidgets('Add Item has the Manage Products toolbar and inline search', (
+  testWidgets('Add Item has its toolbar and inline search', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -201,6 +202,77 @@ void main() {
     },
   );
 
+  testWidgets('Tapping a Hall product opens editable details', (tester) async {
+    final repository = _CatalogEstimatorRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileViewModelProvider.overrideWith(
+            () => _CatalogProfileViewModel(UserRole.admin),
+          ),
+          estimatorRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: AddEstimatorProductCatalogScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('catalog-package-basic')),
+    );
+    await tester.tap(find.byKey(const ValueKey('catalog-package-basic')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('catalog-room-basic-Hall')));
+    await tester.pumpAndSettle();
+
+    final product = Product.estimatorProducts.firstWhere(
+      (item) => item.id == 'basic-tv-unit',
+    );
+    final productTile = find.byKey(ValueKey('catalog-product-${product.id}'));
+    await tester.ensureVisible(productTile);
+    await tester.tap(productTile);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit product details'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('catalog-edit-product-image'))),
+      const Size(80, 80),
+    );
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.byKey(const ValueKey('catalog-edit-product-name')),
+          )
+          .controller!
+          .text,
+      product.name,
+    );
+
+    final changes = {
+      'catalog-edit-product-price': '26000',
+      'catalog-edit-product-description': 'Updated description',
+      'catalog-edit-product-length': '9 ft',
+      'catalog-edit-product-height': '4 ft',
+      'catalog-edit-product-material': 'Updated material',
+      'catalog-edit-product-other-details': 'Updated other details',
+    };
+    for (final entry in changes.entries) {
+      final field = find.byKey(ValueKey(entry.key));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, entry.value);
+    }
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    final updatedProduct = repository.updatedProduct!;
+    expect(updatedProduct.price, 26000);
+    expect(updatedProduct.description, 'Updated description');
+    expect(updatedProduct.dimensions, '(L × H) 9 ft × 4 ft');
+    expect(updatedProduct.material, 'Updated material');
+    expect(updatedProduct.otherDetails, 'Updated other details');
+  });
+
   testWidgets('Only staff can open the package catalog', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -223,9 +295,16 @@ void main() {
 }
 
 class _CatalogEstimatorRepository extends EstimatorRepository {
+  Product? updatedProduct;
+
   @override
   Stream<List<Product>> watchEstimatorProducts() async* {
     yield Product.estimatorProducts;
+  }
+
+  @override
+  Future<void> updateEstimatorProduct(Product product) async {
+    updatedProduct = product;
   }
 
   @override

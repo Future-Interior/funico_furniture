@@ -14,7 +14,6 @@ import '../../features/help/views/help_center_screen.dart';
 import '../../features/estimator/views/estimator_screen.dart';
 import '../../features/estimator/views/add_estimator_product_catalog_screen.dart';
 import '../../features/estimator/views/add_estimator_product_screen.dart';
-import '../../features/estimator/views/manage_estimator_products_screen.dart';
 import '../../features/home/views/home_screen.dart';
 import '../../features/home/views/main_shell_screen.dart';
 import '../../features/home/views/special_offers_screen.dart';
@@ -67,7 +66,6 @@ class AppRoutes {
   static const estimator = '/estimator';
   static const addItem = '/admin/add-item';
   static const addItemForm = '/admin/add-item/form';
-  static const manageItems = '/admin/manage-items';
   static const search = '/search';
   static const categoryProducts = '/category-products';
   static const productDetails = '/product-details';
@@ -144,7 +142,6 @@ final GoRouter appRouter = GoRouter(
             AppRoutes.profile,
             AppRoutes.addItem,
             AppRoutes.addItemForm,
-            AppRoutes.manageItems,
           }.contains(state.matchedLocation) ||
           state.matchedLocation == AppRoutes.enterPin ||
           state.matchedLocation == AppRoutes.createPin ||
@@ -226,10 +223,6 @@ final GoRouter appRouter = GoRouter(
               : null,
         );
       },
-    ),
-    GoRoute(
-      path: AppRoutes.manageItems,
-      builder: (context, state) => const ManageEstimatorProductsScreen(),
     ),
     GoRoute(
       path: AppRoutes.search,

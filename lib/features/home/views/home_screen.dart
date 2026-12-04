@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -17,6 +18,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/product_card.dart';
 import '../../../shared/widgets/inline_search_bar.dart';
+import '../../estimator/models/estimator_room_categories.dart';
+import '../../estimator/viewmodels/estimator_viewmodel.dart';
 import '../models/special_offer.dart';
 import '../../profile/viewmodels/profile_viewmodel.dart';
 import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
@@ -141,61 +144,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ),
   ];
 
-  List<Product> get _visibleProducts {
-    final selectedProductCategory = _selectedCategory == 'Lighting'
-        ? 'Lamp'
-        : _selectedCategory;
-    final categoryFiltered = Product.sampleProducts.where((product) {
-      return selectedProductCategory == 'All' ||
-          product.category.toLowerCase() ==
-              selectedProductCategory.toLowerCase();
+  List<Product> _visibleProducts(List<Product> estimatorProducts) {
+    final categoryFiltered = estimatorProducts.where((product) {
+      final category = product.category.toLowerCase().trim();
+      switch (_selectedCategory) {
+        case 'All':
+          return true;
+        case 'Lighting':
+          return category == 'lamp' || category.contains('lighting');
+        case 'Table':
+          return category.contains('table') || category.contains('dining');
+        case 'Cabinet':
+          return category.contains('cabinet');
+        case 'Decor':
+          return {
+            'temple',
+            'mandir',
+            'wallpaper',
+            'painting',
+            'decorative wall',
+          }.contains(category);
+        default:
+          return category == _selectedCategory.toLowerCase();
+      }
     }).toList();
 
     final roomFiltered = _selectedRoom.isEmpty
         ? categoryFiltered
         : categoryFiltered.where((product) {
-            final category = product.category.toLowerCase();
-            final details =
-                '${product.name} ${product.description} ${product.category}'
-                    .toLowerCase();
-
-            switch (_selectedRoom) {
-              case 'Hall':
-                return {
-                      'sofa',
-                      'tv unit',
-                      'chair',
-                      'table',
-                    }.contains(category) ||
-                    details.contains('living room');
-              case 'Kitchen':
-                return category.contains('kitchen') ||
-                    details.contains('kitchen') ||
-                    category == 'table';
-              case 'Bedroom':
-                return category == 'bed' ||
-                    details.contains('bedroom') ||
-                    details.contains('wardrobe');
-              case 'Bathroom':
-                return category.contains('bathroom') ||
-                    details.contains('bathroom') ||
-                    details.contains('vanity');
-              case 'Others':
-                return !{
-                      'sofa',
-                      'tv unit',
-                      'chair',
-                      'table',
-                      'bed',
-                    }.contains(category) &&
-                    !details.contains('kitchen') &&
-                    !details.contains('bedroom') &&
-                    !details.contains('bathroom') &&
-                    !details.contains('wardrobe') &&
-                    !details.contains('vanity');
-              default:
-                return true;
-            }
+            return EstimatorRoomCategories.roomForCategory(product.category) ==
+                _selectedRoom;
           }).toList();
     final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) return roomFiltered;
@@ -206,9 +184,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }).toList();
   }
 
+  List<Product> _popularCategoryProducts(List<Product> products) {
+    final productsByCategory = <String, Product>{};
+    for (final product in products) {
+      final category = product.category.trim().toLowerCase();
+      if (category.isEmpty) continue;
+      final current = productsByCategory[category];
+      if (current == null || product.soldCount > current.soldCount) {
+        productsByCategory[category] = product;
+      }
+    }
+    return productsByCategory.values.toList()
+      ..sort((a, b) => b.soldCount.compareTo(a.soldCount));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final products = _visibleProducts;
+    final estimatorProducts = ref.watch(
+      estimatorViewModelProvider.select((state) => state.estimatorProducts),
+    );
+    final homeProducts = estimatorProducts.isNotEmpty
+        ? estimatorProducts
+        : Product.estimatorProducts;
+    final products = _visibleProducts(homeProducts);
+    final popularCategoryProducts = _popularCategoryProducts(homeProducts);
     final wishlist = ref.watch(wishlistViewModelProvider);
     final user = Firebase.apps.isNotEmpty
         ? FirebaseAuth.instance.currentUser
@@ -458,11 +457,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           child: ListView.separated(
                             padding: const EdgeInsets.symmetric(horizontal: 22),
                             scrollDirection: Axis.horizontal,
-                            itemCount: Product.sampleProducts.length,
+                            itemCount: popularCategoryProducts.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(width: 12),
                             itemBuilder: (context, index) {
-                              final product = Product.sampleProducts[index];
+                              final product = popularCategoryProducts[index];
                               return _PopularCategoryCard(
                                 product: product,
                                 onTap: () => context.push(
@@ -2091,6 +2090,7 @@ class _PopularCategoryCard extends StatelessWidget {
         : product.category;
 
     return SizedBox(
+      key: ValueKey('popular-category-${product.category}'),
       width: 126,
       child: Material(
         color: AppColors.surface,
@@ -2109,20 +2109,7 @@ class _PopularCategoryCard extends StatelessWidget {
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(
-                      product.image,
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: double.infinity,
-                      cacheWidth: 260,
-                      errorBuilder: (_, _, _) => Center(
-                        child: Icon(
-                          _icon,
-                          size: 54,
-                          color: const Color(0xFFD9C3A8),
-                        ),
-                      ),
-                    ),
+                    child: _productImage(),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -2142,6 +2129,36 @@ class _PopularCategoryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _productImage() {
+    final image = product.image.isNotEmpty
+        ? product.image
+        : product.images.isNotEmpty
+        ? product.images.first
+        : '';
+    final fallback = Center(
+      child: Icon(_icon, size: 54, color: const Color(0xFFD9C3A8)),
+    );
+    if (image.startsWith('http')) {
+      return CachedNetworkImage(
+        imageUrl: image,
+        fit: BoxFit.cover,
+        fadeInDuration: Duration.zero,
+        memCacheWidth: 260,
+        placeholder: (_, _) => fallback,
+        errorWidget: (_, _, _) => fallback,
+      );
+    }
+    if (image.isNotEmpty) {
+      return Image.asset(
+        image,
+        fit: BoxFit.cover,
+        cacheWidth: 260,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+    return fallback;
   }
 }
 

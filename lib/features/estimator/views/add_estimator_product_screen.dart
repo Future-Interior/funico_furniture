@@ -1,17 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/product.dart';
 import '../../profile/viewmodels/profile_viewmodel.dart';
 import '../models/estimator_model.dart';
 import '../models/estimator_room_categories.dart';
 import '../repositories/estimator_repository.dart';
+import '../viewmodels/estimator_viewmodel.dart';
 
 class AddEstimatorProductScreen extends ConsumerStatefulWidget {
   const AddEstimatorProductScreen({
@@ -50,20 +49,15 @@ class _AddEstimatorProductScreenState
   bool _isSaving = false;
   String? _errorMessage;
 
-  List<String> get _categories {
-    final categories =
-        Product.estimatorProducts
-            .where(
-              (product) =>
-                  product.packageId.toLowerCase() == _packageId.toLowerCase(),
-            )
-            .map((product) => product.category)
-            .toSet()
-            .toList()
-          ..sort();
+  List<String> _categories(Iterable<Product> availableProducts) {
     final roomOptions = EstimatorRoomCategories.categoryOptionsByRoom.values
         .expand((options) => options);
-    return {...roomOptions, ...categories}.toList();
+    return {
+      ...roomOptions,
+      ...Product.estimatorProducts.map((product) => product.category),
+      ...availableProducts.map((product) => product.category),
+      if (widget.initialCategory != null) widget.initialCategory!,
+    }.toList();
   }
 
   PackageConfig get _selectedPackage => PackageConfig.allPackages.firstWhere(
@@ -157,7 +151,7 @@ class _AddEstimatorProductScreenState
         )) {
       _packageId = requestedPackageId;
     }
-    final categories = _categories;
+    final categories = _categories(Product.estimatorProducts);
     _category = categories.contains(widget.initialCategory)
         ? widget.initialCategory
         : categories.isEmpty
@@ -339,7 +333,9 @@ class _AddEstimatorProductScreenState
       );
     }
 
-    final categories = _categories;
+    final categories = _categories(
+      ref.watch(estimatorViewModelProvider).estimatorProducts,
+    );
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -351,13 +347,6 @@ class _AddEstimatorProductScreenState
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
         elevation: 0,
-        actions: [
-          IconButton(
-            tooltip: 'Manage existing products',
-            onPressed: () => context.push(AppRoutes.manageItems),
-            icon: const Icon(Icons.inventory_2_outlined),
-          ),
-        ],
       ),
       body: SafeArea(
         child: Center(
