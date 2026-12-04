@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:funica/core/router/app_router.dart';
 import 'package:funica/core/utils/formatters.dart';
 import 'package:funica/features/cart/repositories/cart_repository.dart';
 import 'package:funica/features/cart/viewmodels/cart_viewmodel.dart';
@@ -233,6 +234,43 @@ void main() {
         expect(find.text('View Cart'), findsNothing);
       },
     );
+
+    testWidgets('Adding an estimator product opens Cart with that product', (
+      tester,
+    ) async {
+      final product = Product.estimatorProducts.firstWhere(
+        (item) => item.id == 'basic-tv-unit',
+      );
+      final router = GoRouter(
+        initialLocation: '/product',
+        routes: [
+          GoRoute(
+            path: '/product',
+            builder: (_, _) => ProductDetailScreen(product: product),
+          ),
+          GoRoute(path: AppRoutes.cart, builder: (_, _) => const CartScreen()),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cartRepositoryProvider.overrideWithValue(CartRepositoryImpl()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Add to Cart'));
+      await tester.tap(find.text('Add to Cart'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('My Cart'), findsOneWidget);
+      expect(find.text(product.name), findsOneWidget);
+      expect(find.text(product.packageTitle), findsOneWidget);
+    });
 
     testWidgets('CartScreen shows items and empty state', (tester) async {
       final container = ProviderContainer();

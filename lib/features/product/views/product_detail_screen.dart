@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/product_card.dart';
+import '../../estimator/viewmodels/estimator_viewmodel.dart';
 import '../../cart/viewmodels/cart_viewmodel.dart';
 import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
@@ -136,6 +137,19 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final images = _images;
     final colorsList = _colors;
     final description = _description;
+    final estimatorSofaProducts = product.category.toLowerCase() == 'sofa'
+        ? ref.watch(
+            estimatorViewModelProvider.select(
+              (state) => state.estimatorProducts,
+            ),
+          )
+        : const <Product>[];
+    final sofaOptions =
+        (estimatorSofaProducts.isEmpty
+                ? Product.estimatorProducts
+                : estimatorSofaProducts)
+            .where((option) => option.category.trim().toLowerCase() == 'sofa')
+            .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -245,6 +259,18 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  if (product.packageTitle.isNotEmpty) ...[
+                    Text(
+                      product.packageTitle,
+                      key: const ValueKey('product-package-title'),
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   // Sold Count Badge & Rating
                   Row(
                     children: [
@@ -474,8 +500,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       ),
                     ],
                   ),
-                  // Sofa Options (Preserved for compatibility)
-                  if (product.category.toLowerCase() == 'sofa') ...[
+                  if (product.category.toLowerCase() == 'sofa' &&
+                      sofaOptions.isNotEmpty) ...[
                     const SizedBox(height: 28),
                     Text(
                       'Sofa options',
@@ -487,7 +513,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       key: const ValueKey('sofa-options-list'),
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      itemCount: Product.sofaOptions.length,
+                      itemCount: sofaOptions.length,
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 2,
@@ -496,8 +522,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                             childAspectRatio: 0.68,
                           ),
                       itemBuilder: (context, index) {
-                        final option = Product.sofaOptions[index];
+                        final option = sofaOptions[index];
                         return ProductCard(
+                          key: ValueKey('sofa-option-${option.id}'),
                           product: option,
                           onTap: () => context.push(
                             AppRoutes.productDetails,

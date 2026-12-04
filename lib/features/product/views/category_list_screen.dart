@@ -6,6 +6,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/widgets/product_card.dart';
+import '../../estimator/viewmodels/estimator_viewmodel.dart';
 import '../../wishlist/viewmodels/wishlist_viewmodel.dart';
 
 class CategoryListScreen extends ConsumerWidget {
@@ -258,22 +259,76 @@ class CategoryListScreen extends ConsumerWidget {
     ];
   }
 
+  static List<Product> _expandProductImages(List<Product> products) {
+    final expandedProducts = <Product>[];
+    for (final product in products) {
+      final images = <String>[...product.images];
+      if (product.image.isNotEmpty && !images.contains(product.image)) {
+        images.insert(0, product.image);
+      }
+      final distinctImages = images
+          .where((image) => image.trim().isNotEmpty)
+          .toSet()
+          .toList();
+      if (distinctImages.length <= 1) {
+        expandedProducts.add(product);
+        continue;
+      }
+
+      for (var index = 0; index < distinctImages.length; index++) {
+        final storedLabel = index < product.imageLabels.length
+            ? product.imageLabels[index].trim()
+            : '';
+        final label = storedLabel.isNotEmpty
+            ? storedLabel
+            : _imageLabel(distinctImages[index], index);
+        expandedProducts.add(
+          product.copyWith(
+            id: index == 0 ? product.id : '${product.id}-image-${index + 1}',
+            name: '${product.name} - $label',
+            image: distinctImages[index],
+            images: [distinctImages[index]],
+          ),
+        );
+      }
+    }
+    return expandedProducts;
+  }
+
+  static String _imageLabel(String image, int index) {
+    final match = RegExp(r'(\d\s*BHK)', caseSensitive: false).firstMatch(image);
+    if (match != null) {
+      return match.group(1)!.toUpperCase().replaceAll(' ', '');
+    }
+    return 'Design ${index + 1}';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wishlist = ref.watch(wishlistViewModelProvider);
     final productCategory = category == 'Lighting' ? 'Lamp' : category;
+    final catalogProducts = ref.watch(
+      estimatorViewModelProvider.select((state) => state.estimatorProducts),
+    );
+    final estimatorProducts = catalogProducts.isNotEmpty
+        ? catalogProducts
+        : Product.estimatorProducts;
     final categoryProducts = category == 'All'
-        ? Product.sampleProducts
-        : Product.sampleProducts
+        ? estimatorProducts
+        : estimatorProducts
               .where(
                 (product) =>
-                    product.category.toLowerCase() ==
+                    product.category.trim().toLowerCase() ==
                     productCategory.toLowerCase(),
               )
               .toList();
-    final products = category == 'All'
-        ? categoryProducts
-        : [...categoryProducts, ..._productsForCategory(productCategory)];
+    final products = categoryProducts.isNotEmpty
+        ? category == 'All'
+              ? categoryProducts
+              : _expandProductImages(categoryProducts)
+        : category == 'All'
+        ? estimatorProducts
+        : _productsForCategory(productCategory);
 
     return Scaffold(
       appBar: AppBar(
@@ -302,6 +357,7 @@ class CategoryListScreen extends ConsumerWidget {
                         delegate: SliverChildBuilderDelegate((context, index) {
                           final product = products[index];
                           return ProductCard(
+                            key: ValueKey('category-product-${product.id}'),
                             product: product,
                             isFavorite: wishlist.contains(product.id),
                             onFavoriteTap: () => ref

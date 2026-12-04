@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:funica/core/router/app_router.dart';
@@ -112,6 +113,60 @@ void main() {
       expect(find.text('Kitchen'), findsOneWidget);
     },
   );
+
+  testWidgets('Popular home sections show estimator product images', (
+    tester,
+  ) async {
+    final product = Product(
+      id: 'home-estimator-product',
+      name: 'Estimator Home Product',
+      category: 'Custom Estimator Category',
+      price: 25000,
+      image: 'https://example.com/estimator-product.jpg',
+      soldCount: 20,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          estimatorRepositoryProvider.overrideWithValue(
+            _HomeCatalogEstimatorRepository(products: [product]),
+          ),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final mainScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Popular Categories'),
+      300,
+      scrollable: mainScrollable,
+    );
+    final categoryCard = find.byKey(
+      const ValueKey('popular-category-Custom Estimator Category'),
+    );
+    expect(categoryCard, findsOneWidget);
+    expect(
+      find.descendant(
+        of: categoryCard,
+        matching: find.byType(CachedNetworkImage),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.scrollUntilVisible(
+      find.text('Popular Products'),
+      300,
+      scrollable: mainScrollable,
+    );
+    await tester.scrollUntilVisible(
+      find.text(product.name),
+      200,
+      scrollable: mainScrollable,
+    );
+    expect(find.text(product.name), findsOneWidget);
+  });
 
   testWidgets('Home search opens inline and filters products', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -291,9 +346,14 @@ void main() {
 }
 
 class _HomeCatalogEstimatorRepository extends EstimatorRepository {
+  _HomeCatalogEstimatorRepository({List<Product>? products})
+    : products = products ?? Product.estimatorProducts;
+
+  final List<Product> products;
+
   @override
   Stream<List<Product>> watchEstimatorProducts() async* {
-    yield Product.estimatorProducts;
+    yield products;
   }
 
   @override

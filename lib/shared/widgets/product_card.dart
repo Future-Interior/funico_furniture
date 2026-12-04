@@ -80,6 +80,19 @@ class ProductCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
+          if (product.packageTitle.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              product.packageTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: 4),
           if (product.rating > 0 || product.soldCount > 0) ...[
             Row(
