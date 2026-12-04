@@ -62,19 +62,11 @@ void main() {
         .toList();
     expect(
       categoryItems.map((item) => item.value),
-      containsAll([
-        'TV Unit',
-        'Sofa',
-        'Mandir',
-        'Centre Table',
-        'Dining Table',
-        'Decorative Wall',
-        'Wallpaper',
-        'Ceiling Pop',
-        'Door',
-        'Safety Door',
-        'AC Panelling',
-      ]),
+      containsAll(
+        EstimatorRoomCategories.categoryOptionsByRoom.values
+            .expand((options) => options)
+            .toSet(),
+      ),
     );
     final overlayRect = tester.getRect(find.byType(Overlay).first);
     final firstItemRect = tester.getRect(

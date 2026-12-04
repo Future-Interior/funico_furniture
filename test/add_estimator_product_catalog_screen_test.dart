@@ -8,7 +8,6 @@ import 'package:funica/features/estimator/models/estimator_room_categories.dart'
 import 'package:funica/features/estimator/repositories/estimator_repository.dart';
 import 'package:funica/features/estimator/views/add_estimator_product_catalog_screen.dart';
 import 'package:funica/features/estimator/views/add_estimator_product_screen.dart';
-import 'package:funica/features/estimator/views/manage_estimator_products_screen.dart';
 import 'package:funica/features/profile/viewmodels/profile_viewmodel.dart';
 import 'package:funica/shared/enums/user_role.dart';
 import 'package:funica/shared/models/product.dart';
@@ -20,7 +19,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Add Item plus button opens Manage Products', (tester) async {
+  testWidgets('Add Item plus button opens the add-item form', (tester) async {
     final router = GoRouter(
       initialLocation: '/catalog-test',
       routes: [
@@ -29,8 +28,8 @@ void main() {
           builder: (_, _) => const AddEstimatorProductCatalogScreen(),
         ),
         GoRoute(
-          path: AppRoutes.manageItems,
-          builder: (_, _) => const ManageEstimatorProductsScreen(),
+          path: AppRoutes.addItemForm,
+          builder: (_, _) => const AddEstimatorProductScreen(),
         ),
       ],
     );
@@ -51,12 +50,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Manage products'), findsOneWidget);
-    await tester.tap(find.byTooltip('Manage products'));
+    expect(find.byTooltip('Add item'), findsOneWidget);
+    final addButton = tester.widget<FloatingActionButton>(
+      find.byKey(const ValueKey('add-item-form-button')),
+    );
+    expect((addButton.child as Icon).size, 28);
+    await tester.tap(find.byTooltip('Add item'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Manage Products'), findsOneWidget);
-    expect(find.text('Catalog items'), findsOneWidget);
+    expect(find.text('Product images'), findsOneWidget);
   });
 
   testWidgets('Add Item has the Manage Products toolbar and inline search', (

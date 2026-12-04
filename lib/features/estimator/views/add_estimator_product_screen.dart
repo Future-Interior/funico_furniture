@@ -61,21 +61,9 @@ class _AddEstimatorProductScreenState
             .toSet()
             .toList()
           ..sort();
-    final roomCategory = widget.initialRoomCategory;
-    if (roomCategory == null) return categories;
-    final roomProductsCategories = categories
-        .where(
-          (category) =>
-              EstimatorRoomCategories.roomForCategory(category) == roomCategory,
-        )
-        .toList();
-    final roomOptions =
-        EstimatorRoomCategories.categoryOptionsByRoom[roomCategory] ??
-        const <String>[];
-    if (roomOptions.isEmpty && roomProductsCategories.isEmpty) {
-      return categories;
-    }
-    return {...roomOptions, ...roomProductsCategories}.toList();
+    final roomOptions = EstimatorRoomCategories.categoryOptionsByRoom.values
+        .expand((options) => options);
+    return {...roomOptions, ...categories}.toList();
   }
 
   PackageConfig get _selectedPackage => PackageConfig.allPackages.firstWhere(

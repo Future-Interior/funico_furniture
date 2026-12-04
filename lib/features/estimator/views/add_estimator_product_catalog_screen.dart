@@ -290,14 +290,14 @@ class _AddEstimatorProductCatalogScreenState
         ),
       ),
       floatingActionButton: FloatingActionButton.small(
-        key: const ValueKey('add-item-manage-products-button'),
-        tooltip: 'Manage products',
-        onPressed: () => context.push(AppRoutes.manageItems),
+        key: const ValueKey('add-item-form-button'),
+        tooltip: 'Add item',
+        onPressed: () => context.push(AppRoutes.addItemForm),
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.onPrimary,
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-        child: const Icon(Icons.add_rounded, size: 22),
+        child: const Icon(Icons.add_rounded, size: 28),
       ),
     );
   }
