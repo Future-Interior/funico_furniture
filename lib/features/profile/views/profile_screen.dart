@@ -156,6 +156,8 @@ class ProfileScreen extends ConsumerWidget {
                           : () async {
                               if (!formKey.currentState!.validate()) return;
                               setState(() => isSaving = true);
+                              final messenger = ScaffoldMessenger.of(sheetContext);
+                              final navigator = Navigator.of(sheetContext);
                               try {
                                 await ref.read(authRepositoryProvider).createVendor(
                                       name: nameController.text,
@@ -165,15 +167,15 @@ class ProfileScreen extends ConsumerWidget {
                                       password: passwordController.text,
                                     );
                                 if (sheetContext.mounted) {
-                                  Navigator.pop(sheetContext);
-                                  ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                  navigator.pop();
+                                  messenger.showSnackBar(
                                     const SnackBar(content: Text('Vendor Created Successfully!')),
                                   );
                                 }
                               } catch (e) {
                                 if (!sheetContext.mounted) return;
                                 setState(() => isSaving = false);
-                                ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                messenger.showSnackBar(
                                   SnackBar(content: Text('Error: $e')),
                                 );
                               }
@@ -302,6 +304,8 @@ class ProfileScreen extends ConsumerWidget {
                           : () async {
                               if (!formKey.currentState!.validate()) return;
                               setState(() => isSaving = true);
+                              final messenger = ScaffoldMessenger.of(sheetContext);
+                              final navigator = Navigator.of(sheetContext);
                               try {
                                 await ref.read(authRepositoryProvider).createStaff(
                                       name: nameController.text,
@@ -311,14 +315,15 @@ class ProfileScreen extends ConsumerWidget {
                                       role: selectedRole,
                                     );
                                 if (sheetContext.mounted) {
-                                  Navigator.pop(sheetContext);
-                                  ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                  navigator.pop();
+                                  messenger.showSnackBar(
                                     const SnackBar(content: Text('Staff Member Created Successfully!')),
                                   );
                                 }
                               } catch (e) {
+                                if (!sheetContext.mounted) return;
                                 setState(() => isSaving = false);
-                                ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                messenger.showSnackBar(
                                   SnackBar(content: Text('Error: $e')),
                                 );
                               }
