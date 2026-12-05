@@ -24,6 +24,7 @@ import '../../features/cart/views/cart_screen.dart';
 import '../../features/orders/views/my_orders_screen.dart';
 import '../../features/product/views/category_list_screen.dart';
 import '../../features/product/views/product_detail_screen.dart';
+import '../../features/product/views/product_timeline_screen.dart';
 import '../../features/profile/views/add_address_screen.dart';
 import '../../features/profile/views/add_card_screen.dart';
 import '../../features/profile/views/address_list_screen.dart';
@@ -69,6 +70,7 @@ class AppRoutes {
   static const search = '/search';
   static const categoryProducts = '/category-products';
   static const productDetails = '/product-details';
+  static const productTimeline = '/product-timeline';
   static const specialOffers = '/special-offers';
   static const wishlist = '/wishlist';
   static const cart = '/cart';
@@ -246,6 +248,18 @@ final GoRouter appRouter = GoRouter(
         }
         return const Scaffold(
           body: Center(child: Text('Product details are unavailable.')),
+        );
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.productTimeline,
+      builder: (context, state) {
+        final product = state.extra;
+        if (product is Product) {
+          return ProductTimelineScreen(product: product);
+        }
+        return const Scaffold(
+          body: Center(child: Text('Timeline is unavailable.')),
         );
       },
     ),

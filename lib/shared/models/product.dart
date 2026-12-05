@@ -1,6 +1,64 @@
 // TODO: product.dart
 import '../../core/constants/app_assets.dart';
 
+class TimelineStep {
+  final String id;
+  final String title;
+  final String description;
+  final int numberOfDays; // NOD
+  final int numberOfWorkers;
+  final int stepOrder;
+
+  const TimelineStep({
+    required this.id,
+    required this.title,
+    this.description = '',
+    required this.numberOfDays,
+    required this.numberOfWorkers,
+    required this.stepOrder,
+  });
+
+  factory TimelineStep.fromMap(Map<String, dynamic> map, {String? id}) {
+    return TimelineStep(
+      id: id ?? (map['id'] as String? ?? ''),
+      title: (map['title'] as String?) ?? '',
+      description: (map['description'] as String?) ?? '',
+      numberOfDays: (map['numberOfDays'] as num?)?.toInt() ?? 1,
+      numberOfWorkers: (map['numberOfWorkers'] as num?)?.toInt() ?? 1,
+      stepOrder: (map['stepOrder'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'title': title,
+      'description': description,
+      'numberOfDays': numberOfDays,
+      'numberOfWorkers': numberOfWorkers,
+      'stepOrder': stepOrder,
+    };
+  }
+
+  TimelineStep copyWith({
+    String? id,
+    String? title,
+    String? description,
+    int? numberOfDays,
+    int? numberOfWorkers,
+    int? stepOrder,
+  }) {
+    return TimelineStep(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      numberOfDays: numberOfDays ?? this.numberOfDays,
+      numberOfWorkers: numberOfWorkers ?? this.numberOfWorkers,
+      stepOrder: stepOrder ?? this.stepOrder,
+    );
+  }
+}
+
 class Product {
   static const double minimumPrice = 1600;
 
@@ -21,6 +79,7 @@ class Product {
     this.dimensions = '',
     this.packageId = '',
     this.packageTitle = '',
+    this.timeline = const [],
   });
 
   final String id;
@@ -39,6 +98,7 @@ class Product {
   final String dimensions;
   final String packageId;
   final String packageTitle;
+  final List<TimelineStep> timeline;
 
   Product copyWith({
     String? id,
@@ -57,6 +117,7 @@ class Product {
     String? dimensions,
     String? packageId,
     String? packageTitle,
+    List<TimelineStep>? timeline,
   }) {
     return Product(
       id: id ?? this.id,
@@ -75,12 +136,22 @@ class Product {
       dimensions: dimensions ?? this.dimensions,
       packageId: packageId ?? this.packageId,
       packageTitle: packageTitle ?? this.packageTitle,
+      timeline: timeline ?? this.timeline,
     );
   }
 
   /// Firestore document se Product banane ke liye.
   factory Product.fromMap(Map<String, dynamic> map, {String? id}) {
     final price = (map['price'] as num?)?.toDouble() ?? 0;
+    final rawTimeline = map['timeline'] as List? ?? const [];
+    final parsedTimeline =
+        rawTimeline
+            .map(
+              (e) => TimelineStep.fromMap(Map<String, dynamic>.from(e as Map)),
+            )
+            .toList()
+          ..sort((a, b) => a.stepOrder.compareTo(b.stepOrder));
+
     return Product(
       id: id ?? (map['id'] as String? ?? ''),
       name: map['name'] as String? ?? '',
@@ -98,6 +169,7 @@ class Product {
       dimensions: map['dimensions'] as String? ?? '',
       packageId: map['packageId'] as String? ?? '',
       packageTitle: map['packageTitle'] as String? ?? '',
+      timeline: parsedTimeline,
     );
   }
 
@@ -119,6 +191,7 @@ class Product {
       'dimensions': dimensions,
       'packageId': packageId,
       'packageTitle': packageTitle,
+      'timeline': timeline.map((e) => e.toMap()).toList(),
     };
   }
 
